@@ -10,6 +10,7 @@
 #include "duckdb/planner/filter/table_filter_function_helpers.hpp"
 
 #include "duckdb/common/exception/binder_exception.hpp"
+#include "duckdb/function/function_serialization.hpp"
 #include "duckdb/planner/expression/bound_function_expression.hpp"
 #include "duckdb/planner/expression/bound_reference_expression.hpp"
 
@@ -112,10 +113,19 @@ unique_ptr<Expression> CreateDynamicFilterExpression(shared_ptr<DynamicFilterDat
 
 void TableFilterFunctionSerialize(Serializer &serializer, const optional_ptr<FunctionData> bind_data,
                                   const BoundScalarFunction &function) {
+	auto plan = serializer.GetSerializationData().TryGetCustom<StrictFunctionSerialization>();
+	if (plan && function.GetName() == DynamicFilterScalarFun::NAME) {
+		DynamicFilterData::SerializeShared(serializer, *plan, bind_data->Cast<DynamicFilterFunctionData>().filter_data);
+		return;
+	}
 	// Runtime state cannot be serialized - write nothing
 }
 
 unique_ptr<FunctionData> TableFilterFunctionDeserialize(Deserializer &deserializer, BoundScalarFunction &function) {
+	auto plan = deserializer.GetSerializationData().TryGetCustom<StrictFunctionSerialization>();
+	if (plan && function.GetName() == DynamicFilterScalarFun::NAME) {
+		return make_uniq<DynamicFilterFunctionData>(DynamicFilterData::DeserializeShared(deserializer, *plan));
+	}
 	auto key_type = function.GetArguments().empty() ? LogicalType::ANY : function.GetArguments()[0];
 	if (function.GetName() == BloomFilterScalarFun::NAME) {
 		return make_uniq<BloomFilterFunctionData>(shared_ptr<const BloomFilter>(), false, string(), key_type, 0.0f,

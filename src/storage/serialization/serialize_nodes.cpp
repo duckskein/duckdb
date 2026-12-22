@@ -32,6 +32,7 @@
 #include "duckdb/common/multi_file/multi_file_reader.hpp"
 #include "duckdb/common/multi_file/multi_file_data.hpp"
 #include "duckdb/execution/operator/csv_scanner/csv_option.hpp"
+#include "duckdb/execution/operator/csv_scanner/csv_reader_options.hpp"
 #include "duckdb/function/table/read_csv.hpp"
 #include "duckdb/function/scalar/strftime_format.hpp"
 #include "duckdb/parser/literal.hpp"
@@ -203,6 +204,117 @@ CSVOption<T> CSVOption<T>::Deserialize(Deserializer &deserializer) {
 	CSVOption<T> result;
 	deserializer.ReadPropertyWithDefault<bool>(100, "set_by_user", result.set_by_user);
 	deserializer.ReadProperty<T>(101, "value", result.value);
+	return result;
+}
+
+void CSVReaderOptions::Serialize(Serializer &serializer) const {
+	serializer.WriteProperty<CSVOption<string>>(100, "delimiter", dialect_options.state_machine_options.delimiter);
+	serializer.WriteProperty<CSVOption<char>>(101, "quote", dialect_options.state_machine_options.quote);
+	serializer.WriteProperty<CSVOption<char>>(102, "escape", dialect_options.state_machine_options.escape);
+	serializer.WriteProperty<CSVOption<char>>(103, "comment", dialect_options.state_machine_options.comment);
+	serializer.WriteProperty<CSVOption<NewLineIdentifier>>(104, "new_line", dialect_options.state_machine_options.new_line);
+	serializer.WriteProperty<CSVOption<bool>>(105, "strict_mode", dialect_options.state_machine_options.strict_mode);
+	serializer.WritePropertyWithDefault<idx_t>(106, "num_cols", dialect_options.num_cols);
+	serializer.WriteProperty<CSVOption<bool>>(107, "header", dialect_options.header);
+	serializer.WriteProperty<map<LogicalTypeId, CSVOption<StrpTimeFormat>>>(108, "date_format", dialect_options.date_format);
+	serializer.WriteProperty<CSVOption<idx_t>>(109, "skip_rows", dialect_options.skip_rows);
+	serializer.WritePropertyWithDefault<idx_t>(110, "rows_until_header", dialect_options.rows_until_header);
+	serializer.WriteProperty<CSVOption<bool>>(111, "ignore_errors", ignore_errors);
+	serializer.WriteProperty<CSVOption<bool>>(112, "store_rejects", store_rejects);
+	serializer.WriteProperty<CSVOption<string>>(113, "rejects_table_name", rejects_table_name);
+	serializer.WriteProperty<CSVOption<string>>(114, "rejects_scan_name", rejects_scan_name);
+	serializer.WritePropertyWithDefault<idx_t>(115, "rejects_limit", rejects_limit);
+	serializer.WritePropertyWithDefault<idx_t>(116, "rejects_line_size_limit", rejects_line_size_limit);
+	serializer.WritePropertyWithDefault<idx_t>(117, "buffer_sample_size", buffer_sample_size);
+	serializer.WritePropertyWithDefault<vector<string>>(118, "null_str", null_str);
+	serializer.WritePropertyWithDefault<string>(119, "compression", compression.ToString());
+	serializer.WritePropertyWithDefault<bool>(120, "allow_quoted_nulls", allow_quoted_nulls);
+	serializer.WriteProperty<char>(121, "thousands_separator", thousands_separator);
+	serializer.WritePropertyWithDefault<identifier_map_t<idx_t>>(122, "sql_types_per_column", sql_types_per_column);
+	serializer.WritePropertyWithDefault<vector<LogicalType>>(123, "sql_type_list", sql_type_list);
+	serializer.WritePropertyWithDefault<vector<Identifier>>(124, "name_list", name_list);
+	serializer.WritePropertyWithDefault<bool>(125, "columns_set", columns_set);
+	serializer.WritePropertyWithDefault<vector<LogicalType>>(126, "auto_type_candidates", auto_type_candidates);
+	serializer.WritePropertyWithDefault<string>(127, "sniffer_user_mismatch_error", sniffer_user_mismatch_error);
+	serializer.WritePropertyWithDefault<vector<bool>>(128, "was_type_manually_set", was_type_manually_set);
+	serializer.WriteProperty<CSVOption<idx_t>>(129, "maximum_line_size", maximum_line_size);
+	serializer.WritePropertyWithDefault<bool>(130, "normalize_names", normalize_names);
+	serializer.WritePropertyWithDefault<unordered_set<string>>(131, "force_not_null_names", force_not_null_names);
+	serializer.WritePropertyWithDefault<vector<bool>>(132, "force_not_null", force_not_null);
+	serializer.WritePropertyWithDefault<int64_t>(133, "files_to_sniff", files_to_sniff);
+	serializer.WritePropertyWithDefault<idx_t>(134, "sample_size_chunks", sample_size_chunks);
+	serializer.WritePropertyWithDefault<bool>(135, "all_varchar", all_varchar);
+	serializer.WritePropertyWithDefault<bool>(136, "auto_detect", auto_detect);
+	serializer.WritePropertyWithDefault<string>(137, "file_path", file_path);
+	serializer.WriteProperty<CSVOption<idx_t>>(138, "buffer_size_option", buffer_size_option);
+	serializer.WritePropertyWithDefault<string>(139, "decimal_separator", decimal_separator);
+	serializer.WritePropertyWithDefault<bool>(140, "null_padding", null_padding);
+	serializer.WritePropertyWithDefault<bool>(141, "parallel", parallel);
+	serializer.WritePropertyWithDefault<string>(142, "encoding", encoding);
+	serializer.WritePropertyWithDefault<identifier_tree_t<string>>(143, "user_defined_parameters", user_defined_parameters);
+	serializer.WritePropertyWithDefault<vector<bool>>(144, "force_quote", force_quote);
+	serializer.WritePropertyWithDefault<string>(145, "prefix", prefix);
+	serializer.WritePropertyWithDefault<string>(146, "suffix", suffix);
+	serializer.WritePropertyWithDefault<string>(147, "write_newline", write_newline);
+	serializer.WritePropertyWithDefault<map<LogicalTypeId, Value>>(148, "write_date_format", write_date_format);
+	serializer.WritePropertyWithDefault<map<LogicalTypeId, bool>>(149, "has_format", has_format);
+	serializer.WritePropertyWithDefault<bool>(150, "multi_file_reader", multi_file_reader);
+}
+
+CSVReaderOptions CSVReaderOptions::Deserialize(Deserializer &deserializer) {
+	CSVReaderOptions result;
+	deserializer.ReadProperty<CSVOption<string>>(100, "delimiter", result.dialect_options.state_machine_options.delimiter);
+	deserializer.ReadProperty<CSVOption<char>>(101, "quote", result.dialect_options.state_machine_options.quote);
+	deserializer.ReadProperty<CSVOption<char>>(102, "escape", result.dialect_options.state_machine_options.escape);
+	deserializer.ReadProperty<CSVOption<char>>(103, "comment", result.dialect_options.state_machine_options.comment);
+	deserializer.ReadProperty<CSVOption<NewLineIdentifier>>(104, "new_line", result.dialect_options.state_machine_options.new_line);
+	deserializer.ReadProperty<CSVOption<bool>>(105, "strict_mode", result.dialect_options.state_machine_options.strict_mode);
+	deserializer.ReadPropertyWithDefault<idx_t>(106, "num_cols", result.dialect_options.num_cols);
+	deserializer.ReadProperty<CSVOption<bool>>(107, "header", result.dialect_options.header);
+	deserializer.ReadProperty<map<LogicalTypeId, CSVOption<StrpTimeFormat>>>(108, "date_format", result.dialect_options.date_format);
+	deserializer.ReadProperty<CSVOption<idx_t>>(109, "skip_rows", result.dialect_options.skip_rows);
+	deserializer.ReadPropertyWithDefault<idx_t>(110, "rows_until_header", result.dialect_options.rows_until_header);
+	deserializer.ReadProperty<CSVOption<bool>>(111, "ignore_errors", result.ignore_errors);
+	deserializer.ReadProperty<CSVOption<bool>>(112, "store_rejects", result.store_rejects);
+	deserializer.ReadProperty<CSVOption<string>>(113, "rejects_table_name", result.rejects_table_name);
+	deserializer.ReadProperty<CSVOption<string>>(114, "rejects_scan_name", result.rejects_scan_name);
+	deserializer.ReadPropertyWithDefault<idx_t>(115, "rejects_limit", result.rejects_limit);
+	deserializer.ReadPropertyWithDefault<idx_t>(116, "rejects_line_size_limit", result.rejects_line_size_limit);
+	deserializer.ReadPropertyWithDefault<idx_t>(117, "buffer_sample_size", result.buffer_sample_size);
+	deserializer.ReadPropertyWithDefault<vector<string>>(118, "null_str", result.null_str);
+	auto compression = deserializer.ReadPropertyWithDefault<string>(119, "compression");
+	deserializer.ReadPropertyWithDefault<bool>(120, "allow_quoted_nulls", result.allow_quoted_nulls);
+	deserializer.ReadProperty<char>(121, "thousands_separator", result.thousands_separator);
+	deserializer.ReadPropertyWithDefault<identifier_map_t<idx_t>>(122, "sql_types_per_column", result.sql_types_per_column);
+	deserializer.ReadPropertyWithDefault<vector<LogicalType>>(123, "sql_type_list", result.sql_type_list);
+	deserializer.ReadPropertyWithDefault<vector<Identifier>>(124, "name_list", result.name_list);
+	deserializer.ReadPropertyWithDefault<bool>(125, "columns_set", result.columns_set);
+	deserializer.ReadPropertyWithDefault<vector<LogicalType>>(126, "auto_type_candidates", result.auto_type_candidates);
+	deserializer.ReadPropertyWithDefault<string>(127, "sniffer_user_mismatch_error", result.sniffer_user_mismatch_error);
+	deserializer.ReadPropertyWithDefault<vector<bool>>(128, "was_type_manually_set", result.was_type_manually_set);
+	deserializer.ReadProperty<CSVOption<idx_t>>(129, "maximum_line_size", result.maximum_line_size);
+	deserializer.ReadPropertyWithDefault<bool>(130, "normalize_names", result.normalize_names);
+	deserializer.ReadPropertyWithDefault<unordered_set<string>>(131, "force_not_null_names", result.force_not_null_names);
+	deserializer.ReadPropertyWithDefault<vector<bool>>(132, "force_not_null", result.force_not_null);
+	deserializer.ReadPropertyWithDefault<int64_t>(133, "files_to_sniff", result.files_to_sniff);
+	deserializer.ReadPropertyWithDefault<idx_t>(134, "sample_size_chunks", result.sample_size_chunks);
+	deserializer.ReadPropertyWithDefault<bool>(135, "all_varchar", result.all_varchar);
+	deserializer.ReadPropertyWithDefault<bool>(136, "auto_detect", result.auto_detect);
+	deserializer.ReadPropertyWithDefault<string>(137, "file_path", result.file_path);
+	deserializer.ReadProperty<CSVOption<idx_t>>(138, "buffer_size_option", result.buffer_size_option);
+	deserializer.ReadPropertyWithDefault<string>(139, "decimal_separator", result.decimal_separator);
+	deserializer.ReadPropertyWithDefault<bool>(140, "null_padding", result.null_padding);
+	deserializer.ReadPropertyWithDefault<bool>(141, "parallel", result.parallel);
+	deserializer.ReadPropertyWithDefault<string>(142, "encoding", result.encoding);
+	deserializer.ReadPropertyWithDefault<identifier_tree_t<string>>(143, "user_defined_parameters", result.user_defined_parameters);
+	deserializer.ReadPropertyWithDefault<vector<bool>>(144, "force_quote", result.force_quote);
+	deserializer.ReadPropertyWithDefault<string>(145, "prefix", result.prefix);
+	deserializer.ReadPropertyWithDefault<string>(146, "suffix", result.suffix);
+	deserializer.ReadPropertyWithDefault<string>(147, "write_newline", result.write_newline);
+	deserializer.ReadPropertyWithDefault<map<LogicalTypeId, Value>>(148, "write_date_format", result.write_date_format);
+	deserializer.ReadPropertyWithDefault<map<LogicalTypeId, bool>>(149, "has_format", result.has_format);
+	deserializer.ReadPropertyWithDefault<bool>(150, "multi_file_reader", result.multi_file_reader);
+	result.compression = FileCompressionType(std::move(compression));
 	return result;
 }
 

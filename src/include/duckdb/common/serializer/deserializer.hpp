@@ -9,6 +9,7 @@
 #pragma once
 
 #include "duckdb/common/enum_util.hpp"
+#include "duckdb/common/limits.hpp"
 #include "duckdb/common/optional.hpp"
 #include "duckdb/common/serializer/deserialization_policy.hpp"
 #include "duckdb/common/serializer/serialization_data.hpp"
@@ -29,6 +30,8 @@ class Deserializer {
 protected:
 	bool deserialize_enum_from_string = false;
 	SerializationData data;
+	idx_t nesting_level = 0;
+	idx_t max_nesting_level = NumericLimits<idx_t>::Maximum();
 
 private:
 	//! Without a policy, no identifiers are blocked.
@@ -65,6 +68,43 @@ public:
 
 	void SetPolicy(const DeserializationPolicy &policy_p) {
 		policy = policy_p;
+	}
+
+	//! Refuse objects or recursive structures nested deeper than the given level.
+	void SetMaxNestingLevel(idx_t max_nesting_level_p) {
+		max_nesting_level = max_nesting_level_p;
+	}
+
+	void EnterNesting() {
+		if (nesting_level >= max_nesting_level) {
+			throw SerializationException("Failed to deserialize: maximum object nesting depth exceeded");
+		}
+		nesting_level++;
+	}
+
+	void ExitNesting() {
+		D_ASSERT(nesting_level > 0);
+		nesting_level--;
+	}
+
+	class NestingGuard {
+	public:
+		explicit NestingGuard(Deserializer &deserializer_p) : deserializer(deserializer_p) {
+			deserializer.EnterNesting();
+		}
+		~NestingGuard() {
+			deserializer.ExitNesting();
+		}
+		NestingGuard(const NestingGuard &) = delete;
+		NestingGuard &operator=(const NestingGuard &) = delete;
+
+	private:
+		Deserializer &deserializer;
+	};
+
+	//! Validates that at least `bytes` remain in the underlying stream when its length is known.
+	virtual void CheckRemainingBytes(idx_t bytes) const {
+		(void)bytes;
 	}
 
 	//! Reject identifiers disallowed by the active policy.

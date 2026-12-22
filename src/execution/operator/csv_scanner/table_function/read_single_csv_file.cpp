@@ -1,5 +1,7 @@
 #include "duckdb/common/multi_file/multi_file_list.hpp"
 #include "duckdb/common/multi_file/table_function_multi_file.hpp"
+#include "duckdb/common/serializer/deserializer.hpp"
+#include "duckdb/common/serializer/serializer.hpp"
 #include "duckdb/execution/operator/csv_scanner/csv_error.hpp"
 #include "duckdb/execution/operator/csv_scanner/csv_schema_discovery.hpp"
 #include "duckdb/execution/operator/csv_scanner/global_csv_state.hpp"
@@ -15,6 +17,8 @@ struct ReadSingleCSVFileData : public ReadCSVData {
 	//! The names/types this file is read with
 	vector<Identifier> csv_names;
 	vector<LogicalType> csv_types;
+	//! Whether the file supports read-ahead, for restored bind data, which has no buffer manager that knows it
+	bool restored_supports_read_ahead = false;
 };
 
 struct ReadSingleCSVFileGlobalState : public GlobalTableFunctionState {
@@ -391,8 +395,9 @@ static bool ReadSingleCSVFileSupportsReadAhead(optional_ptr<const FunctionData> 
 		return false;
 	}
 	auto &csv_data = bind_data->Cast<ReadSingleCSVFileData>();
-	return csv_data.buffer_manager && csv_data.buffer_manager->file_handle &&
-	       csv_data.buffer_manager->file_handle->HasKnownBufferRanges();
+	return csv_data.restored_supports_read_ahead ||
+	       (csv_data.buffer_manager && csv_data.buffer_manager->file_handle &&
+	        csv_data.buffer_manager->file_handle->HasKnownBufferRanges());
 }
 
 //! Load the buffers of the claimed part of the file that are not in memory yet
@@ -494,6 +499,43 @@ static unique_ptr<NodeStatistics> ReadSingleCSVFileCardinality(ClientContext &co
 	return make_uniq<NodeStatistics>(per_file_cardinality);
 }
 
+//! The buffers that sniffing read are not serialized - a restored scan reads the file again
+static void SerializeReadSingleCSVFileData(Serializer &serializer, const FunctionData &bind_data) {
+	auto &csv_data = bind_data.Cast<ReadSingleCSVFileData>();
+	auto options = csv_data.options;
+	if (options.force_not_null_names.empty()) {
+		// binding a file finds its columns by their names. Without names, there is an entry for each column
+		for (idx_t i = 0; i < options.force_not_null.size() && i < csv_data.csv_names.size(); i++) {
+			if (options.force_not_null[i]) {
+				options.force_not_null_names.insert(csv_data.csv_names[i].GetIdentifierName());
+			}
+		}
+	}
+	serializer.WriteProperty(100, "file", csv_data.file.ToValue());
+	serializer.WriteProperty(101, "options", options);
+	serializer.WriteProperty(102, "filename_col_idx", csv_data.filename_col_idx);
+	serializer.WriteProperty(103, "hive_partition_col_idx", csv_data.hive_partition_col_idx);
+	serializer.WriteProperty(104, "manually_set", csv_data.manually_set);
+	serializer.WriteProperty(105, "csv_schema", csv_data.csv_schema);
+	serializer.WriteProperty(106, "csv_names", csv_data.csv_names);
+	serializer.WriteProperty(107, "csv_types", csv_data.csv_types);
+	serializer.WriteProperty(108, "supports_read_ahead", ReadSingleCSVFileSupportsReadAhead(csv_data));
+}
+
+static unique_ptr<FunctionData> DeserializeReadSingleCSVFileData(Deserializer &deserializer) {
+	auto result = make_uniq<ReadSingleCSVFileData>();
+	result->file = OpenFileInfo::FromValue(deserializer.ReadProperty<Value>(100, "file"), "read_single_csv_file");
+	result->options = deserializer.ReadProperty<CSVReaderOptions>(101, "options");
+	result->filename_col_idx = deserializer.ReadProperty<idx_t>(102, "filename_col_idx");
+	result->hive_partition_col_idx = deserializer.ReadProperty<idx_t>(103, "hive_partition_col_idx");
+	result->manually_set = deserializer.ReadProperty<vector<bool>>(104, "manually_set");
+	result->csv_schema = deserializer.ReadProperty<CSVSchema>(105, "csv_schema");
+	result->csv_names = deserializer.ReadProperty<vector<Identifier>>(106, "csv_names");
+	result->csv_types = deserializer.ReadProperty<vector<LogicalType>>(107, "csv_types");
+	result->restored_supports_read_ahead = deserializer.ReadProperty<bool>(108, "supports_read_ahead");
+	return std::move(result);
+}
+
 TableFunction ReadCSVTableFunction::GetSingleFileFunction() {
 	TableFunction read_csv("read_single_csv_file", FunctionSignature().AddPositionalOnly("file", LogicalType::ANY),
 	                       ReadSingleCSVFileFunction, ReadSingleCSVFileBind, ReadSingleCSVFileInitGlobal,
@@ -524,6 +566,8 @@ TableFunction ReadCSVTableFunction::GetMultiFileFunction(Identifier name) {
 	// the scanner converts to the types the scan asks for while parsing, rather than casting its output
 	settings.supports_cast_map = true;
 	settings.reports_bytes_scanned = true;
+	settings.serialize_bind_data = SerializeReadSingleCSVFileData;
+	settings.deserialize_bind_data = DeserializeReadSingleCSVFileData;
 	return TableFunctionMultiFileWrapper::CreateFunction(GetSingleFileFunction(), std::move(name), std::move(settings));
 }
 

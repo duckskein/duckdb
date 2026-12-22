@@ -10,6 +10,7 @@
 #include "duckdb/planner/filter/table_filter_function_helpers.hpp"
 
 #include "duckdb/execution/expression_executor_state.hpp"
+#include "duckdb/function/function_serialization.hpp"
 #include "duckdb/planner/expression/bound_function_expression.hpp"
 #include "duckdb/planner/expression/bound_comparison_expression.hpp"
 #include "duckdb/planner/expression/bound_constant_expression.hpp"
@@ -18,6 +19,41 @@ namespace duckdb {
 
 DynamicFilterData::DynamicFilterData(ExpressionType comparison_type_p, Value constant_p)
     : comparison_type(comparison_type_p), constant(std::move(constant_p)) {
+}
+
+void DynamicFilterData::SerializeShared(Serializer &serializer, StrictFunctionSerialization &plan,
+                                        const shared_ptr<DynamicFilterData> &data) {
+	optional_idx id;
+	bool is_first_use = false;
+	if (data) {
+		auto entry = plan.dynamic_filter_ids.emplace(data.get(), plan.dynamic_filter_ids.size());
+		id = entry.first->second;
+		is_first_use = entry.second;
+	}
+	serializer.WriteProperty(100, "id", id);
+	if (is_first_use) {
+		annotated_shared_lock<annotated_shared_mutex> guard(data->lock);
+		serializer.WriteProperty(101, "comparison_type", data->comparison_type);
+		serializer.WriteProperty(102, "constant_type", data->constant.type());
+	}
+}
+
+shared_ptr<DynamicFilterData> DynamicFilterData::DeserializeShared(Deserializer &deserializer,
+                                                                   StrictFunctionSerialization &plan) {
+	auto id = deserializer.ReadProperty<optional_idx>(100, "id");
+	if (!id.IsValid()) {
+		return nullptr;
+	}
+	auto &filters = plan.dynamic_filters;
+	if (id.GetIndex() == filters.size()) {
+		auto comparison_type = deserializer.ReadProperty<ExpressionType>(101, "comparison_type");
+		auto constant_type = deserializer.ReadProperty<LogicalType>(102, "constant_type");
+		filters.push_back(make_shared_ptr<DynamicFilterData>(comparison_type, Value(constant_type)));
+	}
+	if (id.GetIndex() >= filters.size()) {
+		throw SerializationException("Dynamic filter %llu is used before it is defined", id.GetIndex());
+	}
+	return filters[id.GetIndex()];
 }
 
 unique_ptr<Expression> DynamicFilterData::ToExpression(const Expression &column) const {

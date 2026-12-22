@@ -202,6 +202,9 @@ struct CSVReaderOptions {
 	//! If the type for column with idx i was manually set
 	bool WasTypeManuallySet(idx_t i) const;
 
+	void Serialize(Serializer &serializer) const;
+	static CSVReaderOptions Deserialize(Deserializer &deserializer);
+
 	string NewLineIdentifierToString() const {
 		switch (dialect_options.state_machine_options.new_line.GetValue()) {
 		case NewLineIdentifier::SINGLE_N:

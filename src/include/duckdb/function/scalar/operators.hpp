@@ -24,4 +24,10 @@ struct SubtractFunction {
 	static ScalarFunction GetFunction(const LogicalType &left_type, const LogicalType &right_type);
 };
 
+struct IntegerArithmetic {
+	//! Lets +, -, * and // of integers run without checks, for arguments that are known to cause no error. Does not
+	//! change any other function
+	static void RemoveChecks(BoundScalarFunction &function);
+};
+
 } // namespace duckdb

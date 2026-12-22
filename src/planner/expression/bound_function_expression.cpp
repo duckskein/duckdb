@@ -4,6 +4,7 @@
 #include "duckdb/catalog/catalog_entry/scalar_function_catalog_entry.hpp"
 #include "duckdb/common/types/hash.hpp"
 #include "duckdb/function/function_serialization.hpp"
+#include "duckdb/function/scalar/operators.hpp"
 #include "duckdb/common/serializer/serializer.hpp"
 #include "duckdb/common/serializer/deserializer.hpp"
 #include "duckdb/function/lambda_functions.hpp"
@@ -179,6 +180,9 @@ void BoundFunctionExpression::Serialize(Serializer &serializer) const {
 	serializer.WriteProperty(201, "children", children);
 	FunctionSerializer::Serialize(serializer, function, bind_info.get());
 	serializer.WriteProperty(202, "is_operator", is_operator);
+	if (FunctionSerializer::IsStrict(serializer)) {
+		serializer.WriteProperty(203, "cannot_error", function.GetErrorMode() == FunctionErrors::CANNOT_ERROR);
+	}
 }
 
 namespace {
@@ -217,6 +221,11 @@ unique_ptr<Expression> BoundFunctionExpression::Deserialize(Deserializer &deseri
 	    deserializer, CatalogType::SCALAR_FUNCTION_ENTRY, children, return_type);
 
 	auto is_operator = deserializer.ReadProperty<bool>(202, "is_operator");
+	if (FunctionSerializer::IsStrict(deserializer) && deserializer.ReadProperty<bool>(203, "cannot_error")) {
+		// the optimizer knows this from the statistics of the arguments, which binding the function again does not have
+		entry.first.SetErrorMode(FunctionErrors::CANNOT_ERROR);
+		IntegerArithmetic::RemoveChecks(entry.first);
+	}
 
 	RestoreErasedLambdaChild(entry.first, entry.second.get(), children);
 

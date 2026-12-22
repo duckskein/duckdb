@@ -11,6 +11,7 @@
 #include "duckdb/common/types/column/column_data_collection.hpp"
 #include "duckdb/common/types/uuid.hpp"
 #include "duckdb/execution/column_binding_resolver.hpp"
+#include "duckdb/execution/physical_plan_codec.hpp"
 #include "duckdb/execution/physical_plan_generator.hpp"
 #include "duckdb/main/appender.hpp"
 #include "duckdb/main/attached_database.hpp"
@@ -357,6 +358,9 @@ shared_ptr<PreparedStatementData> ClientContext::CreatePreparedStatementInternal
 		result->physical_plan = physical_planner.Plan(std::move(logical_plan));
 	}
 	D_ASSERT(result->physical_plan);
+	if (Settings::Get<DebugVerifyPhysicalPlanCodecSetting>(*this)) {
+		PhysicalPlanCodec::Verify(*this, *result);
+	}
 	return result;
 }
 

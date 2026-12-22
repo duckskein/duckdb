@@ -32,6 +32,8 @@ public:
 	vector<unique_ptr<Expression>> aggregates;
 	unique_ptr<DistinctAggregateData> distinct_data;
 	unique_ptr<DistinctAggregateCollectionInfo> distinct_collection_info;
+	//! Whether the inputs of distinct aggregates can be NULL
+	TupleDataValidityType distinct_validity;
 
 public:
 	// Source interface

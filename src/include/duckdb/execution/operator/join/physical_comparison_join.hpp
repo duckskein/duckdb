@@ -22,6 +22,9 @@ class PhysicalComparisonJoin : public PhysicalJoin {
 public:
 	PhysicalComparisonJoin(PhysicalPlan &physical_plan, LogicalOperator &op, PhysicalOperatorType type,
 	                       vector<JoinCondition> cond, JoinType join_type, idx_t estimated_cardinality);
+	//! The caller sets the conditions and the predicate
+	PhysicalComparisonJoin(PhysicalPlan &physical_plan, PhysicalOperatorType type, vector<LogicalType> types,
+	                       JoinType join_type, idx_t estimated_cardinality);
 
 	vector<JoinCondition> conditions;
 	//! Non-comparison predicate for additional filtering (can be nullptr)

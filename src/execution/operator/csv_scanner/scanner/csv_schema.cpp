@@ -1,6 +1,8 @@
 #include "duckdb/execution/operator/csv_scanner/csv_schema.hpp"
 
 #include "duckdb/common/array.hpp"
+#include "duckdb/common/serializer/deserializer.hpp"
+#include "duckdb/common/serializer/serializer.hpp"
 
 namespace duckdb {
 
@@ -136,6 +138,37 @@ void CSVSchema::ReplaceNullWithVarchar() {
 
 bool CSVSchema::Empty() const {
 	return columns.empty();
+}
+
+void CSVSchema::Serialize(Serializer &serializer) const {
+	vector<Identifier> names;
+	vector<LogicalType> types;
+	for (auto &column : columns) {
+		names.push_back(column.name);
+		types.push_back(column.type);
+	}
+	serializer.WriteProperty(100, "names", names);
+	serializer.WriteProperty(101, "types", types);
+	serializer.WriteProperty(102, "file_path", file_path);
+	serializer.WriteProperty(103, "rows_read", rows_read);
+	serializer.WriteProperty(104, "empty", empty);
+}
+
+CSVSchema CSVSchema::Deserialize(Deserializer &deserializer) {
+	auto names = deserializer.ReadProperty<vector<Identifier>>(100, "names");
+	auto types = deserializer.ReadProperty<vector<LogicalType>>(101, "types");
+	CSVSchema result;
+	result.file_path = deserializer.ReadProperty<string>(102, "file_path");
+	result.rows_read = deserializer.ReadProperty<idx_t>(103, "rows_read");
+	result.empty = deserializer.ReadProperty<bool>(104, "empty");
+	if (names.size() != types.size()) {
+		throw SerializationException("CSV schema has %llu names but %llu types", names.size(), types.size());
+	}
+	for (idx_t i = 0; i < names.size(); i++) {
+		result.name_idx_map[names[i]] = i;
+		result.columns.emplace_back(names[i], types[i]);
+	}
+	return result;
 }
 
 bool CSVSchema::MatchColumns(const CSVSchema &other) const {

@@ -110,6 +110,12 @@ PhysicalHashJoin::PhysicalHashJoin(PhysicalPlan &physical_plan, LogicalOperator 
                        nullptr) {
 }
 
+PhysicalHashJoin::PhysicalHashJoin(PhysicalPlan &physical_plan, vector<LogicalType> types, JoinType join_type,
+                                   idx_t estimated_cardinality)
+    : PhysicalComparisonJoin(physical_plan, PhysicalOperatorType::HASH_JOIN, std::move(types), join_type,
+                             estimated_cardinality) {
+}
+
 void PhysicalHashJoin::ExtractResidualPredicateColumns(unique_ptr<Expression> &predicate, idx_t probe_column_count,
                                                        vector<idx_t> &probe_column_ids,
                                                        vector<idx_t> &build_column_ids) {

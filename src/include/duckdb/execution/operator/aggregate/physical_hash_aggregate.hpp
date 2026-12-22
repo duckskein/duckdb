@@ -90,6 +90,10 @@ public:
 
 	reference_map_t<const Expression, size_t> filter_indexes;
 
+	//! Whether the groups, and the inputs of distinct aggregates, can be NULL
+	TupleDataValidityType group_validity;
+	TupleDataValidityType distinct_validity;
+
 public:
 	// Source interface
 	unique_ptr<GlobalSourceState> GetGlobalSourceState(ClientContext &context) const override;

@@ -275,7 +275,7 @@ void BoundWindowExpression::Serialize(Serializer &serializer) const {
 	if (type == ExpressionType::WINDOW_AGGREGATE) {
 		D_ASSERT(aggregate);
 		FunctionSerializer::Serialize(serializer, *aggregate, bind_info.get());
-	} else if (type == ExpressionType::WINDOW_FUNCTION) {
+	} else if (type == ExpressionType::WINDOW_FUNCTION || FunctionSerializer::IsStrict(serializer)) {
 		//	New window function. Older versions will treat it as an unknown aggregate.
 		D_ASSERT(window);
 		FunctionSerializer::Serialize(serializer, *window, bind_info.get());
@@ -317,7 +317,7 @@ unique_ptr<Expression> BoundWindowExpression::Deserialize(Deserializer &deserial
 		    deserializer, CatalogType::AGGREGATE_FUNCTION_ENTRY, children, return_type);
 		aggregate = make_uniq<BoundAggregateFunction>(std::move(entry.first));
 		bind_info = std::move(entry.second);
-	} else if (expression_type == ExpressionType::WINDOW_FUNCTION) {
+	} else if (expression_type == ExpressionType::WINDOW_FUNCTION || FunctionSerializer::IsStrict(deserializer)) {
 		//	New window function
 		auto entry = FunctionSerializer::Deserialize<BoundWindowFunction, WindowFunctionCatalogEntry>(
 		    deserializer, CatalogType::WINDOW_FUNCTION_ENTRY, children, return_type);

@@ -29,7 +29,7 @@ void BinaryDeserializer::OnOptionalPropertyEnd(bool present) {
 }
 
 void BinaryDeserializer::OnObjectBegin() {
-	nesting_level++;
+	EnterNesting();
 }
 
 void BinaryDeserializer::OnObjectEnd() {
@@ -38,7 +38,7 @@ void BinaryDeserializer::OnObjectEnd() {
 		throw SerializationException("Failed to deserialize: expected end of object, but found field id: %d",
 		                             next_field);
 	}
-	nesting_level--;
+	ExitNesting();
 }
 
 idx_t BinaryDeserializer::OnListBegin() {
@@ -118,6 +118,7 @@ string BinaryDeserializer::ReadString() {
 	if (len == 0) {
 		return string();
 	}
+	CheckRemainingBytes(len);
 	auto buffer = make_unsafe_uniq_array_uninitialized<data_t>(len);
 	ReadData(buffer.get(), len);
 	return string(const_char_ptr_cast(buffer.get()), len);

@@ -1,0 +1,15 @@
+{
+  "description": "Run with SET debug_verify_physical_plan_codec=true to test the physical plan codec",
+  "on_init": "SET debug_verify_physical_plan_codec=true",
+  "skip_compiled": "true",
+  "skip_tests": [
+    {
+      "reason": "A restored scan opens its files again when it runs, where the original reads what its bind opened",
+      "paths": [
+        "test/sql/logging/logging_csv.test",
+        "test/sql/logging/logging_types.test",
+        "test/sql/copy/parquet/parquet_prefetch_overlapping_ranges.test"
+      ]
+    }
+  ]
+}

@@ -133,6 +133,11 @@ unique_ptr<Expression> BoundAggregateExpression::Copy() const {
 }
 
 void BoundAggregateExpression::Serialize(Serializer &serializer) const {
+	if (FunctionSerializer::IsStrict(serializer) && FunctionBinder::IsSortedAggregate(function)) {
+		// physical planning has wrapped the ordered aggregate, which restoring does again
+		FunctionBinder::UnbindSortedAggregate(*this)->Serialize(serializer);
+		return;
+	}
 	Expression::Serialize(serializer);
 	serializer.WriteProperty(200, "return_type", return_type);
 	serializer.WriteProperty(201, "children", children);
@@ -161,7 +166,11 @@ unique_ptr<Expression> BoundAggregateExpression::Deserialize(Deserializer &deser
 			throw SerializationException("Aggregate State export should return an aggregate state type");
 		}
 		ExportAggregateFunction::SetStateExport(*result, return_type);
-	} else if (result->return_type != return_type) {
+	}
+	if (result->order_bys && FunctionSerializer::IsStrict(deserializer)) {
+		FunctionBinder::BindSortedAggregate(deserializer.Get<ClientContext &>(), *result, {}, nullptr);
+	}
+	if (result->return_type != return_type) {
 		// return type mismatch - push a cast
 		auto &context = deserializer.Get<ClientContext &>();
 		return BoundCastExpression::AddCastToType(context, std::move(result), return_type);

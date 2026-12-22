@@ -25,6 +25,9 @@ public:
 	PhysicalPiecewiseMergeJoin(PhysicalPlan &physical_plan, LogicalComparisonJoin &op, PhysicalOperator &left,
 	                           PhysicalOperator &right, vector<JoinCondition> cond, JoinType join_type,
 	                           idx_t estimated_cardinality, unique_ptr<JoinFilterPushdownInfo> pushdown_info);
+	//! Restores a piecewise merge join from its static fields, which the caller sets; see PhysicalPlanCodec
+	PhysicalPiecewiseMergeJoin(PhysicalPlan &physical_plan, vector<LogicalType> types, JoinType join_type,
+	                           idx_t estimated_cardinality);
 
 	vector<LogicalType> join_key_types;
 	vector<BoundOrderByNode> lhs_orders;

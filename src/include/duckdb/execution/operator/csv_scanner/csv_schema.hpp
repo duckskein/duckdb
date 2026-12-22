@@ -67,6 +67,9 @@ struct CSVSchema {
 	//! Replace any SQLNull types with Varchar
 	void ReplaceNullWithVarchar();
 
+	void Serialize(Serializer &serializer) const;
+	static CSVSchema Deserialize(Deserializer &deserializer);
+
 private:
 	//! If a type can be cast to another
 	static bool CanWeCastIt(LogicalTypeId source, LogicalTypeId destination);

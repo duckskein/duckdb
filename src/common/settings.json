@@ -547,6 +547,14 @@
         "is_debug": true
     },
     {
+        "name": "debug_verify_physical_plan_codec",
+        "description": "Verify the physical plan codec by executing restored physical plans.",
+        "type": "BOOLEAN",
+        "default_scope": "global",
+        "default_value": "false",
+        "is_debug": true
+    },
+    {
         "name": "debug_verify_progress",
         "description": "Verify that operators report well-formed, monotonic and complete progress during execution (NONE, LOG or ERROR).",
         "type": "ENUM<DebugProgressVerification>",

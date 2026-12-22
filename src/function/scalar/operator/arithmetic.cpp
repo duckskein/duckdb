@@ -1500,6 +1500,23 @@ unique_ptr<BaseStatistics> PropagateIntegerDivideStats(ClientContext &context, F
 }
 
 } // namespace
+
+void IntegerArithmetic::RemoveChecks(BoundScalarFunction &function) {
+	const auto statistics = function.GetStatisticsCallback();
+	const auto type = function.GetReturnType().InternalType();
+	if (statistics == PropagateNumericStats<TryAddOperator, AddPropagateStatistics, AddOperator>) {
+		function.SetFunctionCallback(GetScalarIntegerFunction<AddOperator>(type));
+	} else if (statistics ==
+	           PropagateNumericStats<TrySubtractOperator, SubtractPropagateStatistics, SubtractOperator>) {
+		function.SetFunctionCallback(GetScalarIntegerFunction<SubtractOperator>(type));
+	} else if (statistics ==
+	           PropagateNumericStats<TryMultiplyOperator, MultiplyPropagateStatistics, MultiplyOperator>) {
+		function.SetFunctionCallback(GetScalarIntegerFunction<MultiplyOperator>(type));
+	} else if (statistics == PropagateIntegerDivideStats) {
+		function.SetFunctionCallback(GetScalarIntegerFunction<DivideOperator>(type));
+	}
+}
+
 ScalarFunctionSet OperatorFloatDivideFun::GetFunctions() {
 	ScalarFunctionSet fp_divide("/");
 	fp_divide.AddFunction(ScalarFunction({LogicalType::FLOAT, LogicalType::FLOAT}, LogicalType::FLOAT, nullptr,

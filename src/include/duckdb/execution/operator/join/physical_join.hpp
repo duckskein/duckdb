@@ -21,6 +21,8 @@ public:
 public:
 	PhysicalJoin(PhysicalPlan &physical_plan, LogicalOperator &op, PhysicalOperatorType type, JoinType join_type,
 	             idx_t estimated_cardinality);
+	PhysicalJoin(PhysicalPlan &physical_plan, PhysicalOperatorType type, vector<LogicalType> types, JoinType join_type,
+	             idx_t estimated_cardinality);
 
 	JoinType join_type;
 

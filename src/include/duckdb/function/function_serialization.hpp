@@ -17,6 +17,20 @@
 
 namespace duckdb {
 class ClientContext;
+struct DynamicFilterData;
+
+//! Set on the (de)serializer of a physical plan. The types of its columns are fixed, so binding a function again has to
+//! restore the function as it was: there is no cast to make up for a difference, as there is in a logical plan. A
+//! function that cannot be restored throws a NotImplementedException
+struct StrictFunctionSerialization : public SerializationData::CustomData {
+	static string GetType() {
+		return "strict_function_serialization";
+	}
+
+	//! The dynamic filters that table filters share with the Top-N that fills them, by the order of their first use
+	unordered_map<const DynamicFilterData *, idx_t> dynamic_filter_ids;
+	vector<shared_ptr<DynamicFilterData>> dynamic_filters;
+};
 
 class FunctionSerializer {
 private:
@@ -73,10 +87,33 @@ private:
 		function.SetLogicalReturnType(return_type.IsAggregateState() ? function.GetReturnType() : return_type);
 	}
 
+	//! Whether the function that the catalog has under the same name can stand in for a function of a physical plan
+	template <class FUNC>
+	static bool CanRestoreByName(const FUNC &function) {
+		if constexpr (std::is_same_v<FUNC, BoundScalarFunction>) {
+			// a closure, such as a function that a client registers, only exists in this process
+			using plain_function_t = void (*)(DataChunk &, ExpressionState &, Vector &);
+			auto callback = function.GetFunctionCallback();
+			if (callback && !callback.template target<plain_function_t>()) {
+				return false;
+			}
+		}
+		// the optimizer has set the result of "stats", which binding it again would lose
+		return function.GetName() != "stats";
+	}
+
 public:
+	template <class SERIALIZER>
+	static bool IsStrict(SERIALIZER &serializer) {
+		return serializer.GetSerializationData().template TryGetCustom<StrictFunctionSerialization>() != nullptr;
+	}
+
 	template <class FUNC>
 	static void Serialize(Serializer &serializer, const FUNC &function, optional_ptr<FunctionData> bind_info) {
 		D_ASSERT(!function.GetName().empty());
+		if (IsStrict(serializer) && !CanRestoreByName(function)) {
+			throw NotImplementedException("Function %s cannot be restored", function.GetName());
+		}
 		if (!serializer.ShouldSerialize(StorageVersion::V2_0_0)) {
 			serializer.WriteProperty(500, "name", function.GetName());
 		}
@@ -458,6 +495,14 @@ public:
 		if (!has_serialize) {
 			// No, then just rebind the function
 			try {
+				// the arguments of a physical plan already have the casts and the collations that binding adds
+				vector<unique_ptr<Expression>> original_children;
+				if (IsStrict(deserializer)) {
+					for (auto &child : children) {
+						original_children.push_back(child->Copy());
+					}
+				}
+
 				// Split children into positional and keyword args expression
 				vector<pair<Identifier, unique_ptr<Expression>>> keyword_args;
 				if (!named_arguments.empty()) {
@@ -470,13 +515,30 @@ public:
 				// Resolve function
 				auto [bound_function, bound_data] = binder.ResolveFunction(function, children, keyword_args);
 
-				if (TypeRequiresAssignment(bound_function.GetReturnType())) {
-					bound_function.SetReturnType(std::move(return_type));
+				const auto bound_type = bound_function.GetReturnType();
+				if (TypeRequiresAssignment(bound_type)) {
+					bound_function.SetReturnType(return_type);
+				}
+				if (IsStrict(deserializer)) {
+					const auto same_type = [](const unique_ptr<Expression> &left, const unique_ptr<Expression> &right) {
+						return left->GetReturnType() == right->GetReturnType();
+					};
+					// the caller wires the export of its state onto an aggregate, which changes the return type
+					if ((!return_type.IsAggregateState() && bound_type != return_type) ||
+					    !std::equal(children.begin(), children.end(), original_children.begin(),
+					                original_children.end(), same_type)) {
+						throw NotImplementedException("the types of its arguments or of its result have changed");
+					}
+					children = std::move(original_children);
 				}
 
 				return make_pair(std::move(bound_function), std::move(bound_data));
 			} catch (std::exception &ex) {
 				ErrorData inner_error(ex);
+				if (IsStrict(deserializer)) {
+					throw NotImplementedException("Function %s cannot be bound again: %s", qualified_name.ToString(),
+					                              inner_error.RawMessage());
+				}
 				throw SerializationException("Error during bind of function in deserialization: %s",
 				                             inner_error.RawMessage());
 			}

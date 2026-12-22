@@ -936,6 +936,18 @@ struct DebugVerifyColumnBindingsSetting {
 	static constexpr idx_t SettingIndex = NEXT_SETTING_INDEX();
 };
 
+struct DebugVerifyPhysicalPlanCodecSetting {
+	using RETURN_TYPE = bool;
+	static constexpr const char *Name = "debug_verify_physical_plan_codec";
+	static constexpr const char *Description = "Verify the physical plan codec by executing restored physical plans.";
+	static constexpr const char *InputType = "BOOLEAN";
+	static constexpr bool IsDebug = true;
+	static constexpr bool IsDeprecated = false;
+	static constexpr const char *DefaultValue = "false";
+	static constexpr SettingScopeTarget Scope = SettingScopeTarget::GLOBAL_DEFAULT;
+	static constexpr idx_t SettingIndex = NEXT_SETTING_INDEX();
+};
+
 struct DebugVerifyProgressSetting {
 	using RETURN_TYPE = DebugProgressVerification;
 	static constexpr const char *Name = "debug_verify_progress";

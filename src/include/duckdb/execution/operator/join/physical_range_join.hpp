@@ -144,6 +144,9 @@ public:
 	PhysicalRangeJoin(PhysicalPlan &physical_plan, LogicalComparisonJoin &op, PhysicalOperatorType type,
 	                  PhysicalOperator &left, PhysicalOperator &right, vector<JoinCondition> cond, JoinType join_type,
 	                  idx_t estimated_cardinality, unique_ptr<JoinFilterPushdownInfo> pushdown_info);
+	//! The caller sets the static fields; see PhysicalPlanCodec
+	PhysicalRangeJoin(PhysicalPlan &physical_plan, PhysicalOperatorType type, vector<LogicalType> types,
+	                  JoinType join_type, idx_t estimated_cardinality);
 
 	// Projection mappings
 	using ProjectionMapping = vector<idx_t>;

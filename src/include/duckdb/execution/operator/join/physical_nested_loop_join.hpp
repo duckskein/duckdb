@@ -24,6 +24,9 @@ public:
 	PhysicalNestedLoopJoin(PhysicalPlan &physical_plan, LogicalComparisonJoin &op, PhysicalOperator &left,
 	                       PhysicalOperator &right, vector<JoinCondition> cond, JoinType join_type,
 	                       idx_t estimated_cardinality);
+	//! Restores a nested loop join from its static fields, which the caller sets; see PhysicalPlanCodec
+	PhysicalNestedLoopJoin(PhysicalPlan &physical_plan, vector<LogicalType> types, JoinType join_type,
+	                       idx_t estimated_cardinality);
 
 public:
 	// Operator Interface
@@ -76,7 +79,6 @@ public:
 	//! Returns a list of the types of the join conditions
 	vector<LogicalType> GetJoinTypes() const;
 
-private:
 	vector<idx_t> mark_projection_map;
 	bool track_unknown;
 

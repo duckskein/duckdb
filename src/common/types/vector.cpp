@@ -711,6 +711,7 @@ static void CheckDeserializedListCount(idx_t list_count, idx_t count) {
 }
 
 void Vector::Deserialize(Deserializer &deserializer, idx_t count) {
+	Deserializer::NestingGuard nesting(deserializer);
 	auto &logical_type = GetType();
 
 	const auto vtype = // older versions that only supported flat vectors did not serialize vector_type,
@@ -791,6 +792,7 @@ void Vector::Deserialize(Deserializer &deserializer, idx_t count) {
 				auto length_data = make_unsafe_uniq_array_uninitialized<data_t>(length_data_length);
 				deserializer.ReadProperty(108, "length_data", length_data.get(), length_data_length);
 
+				deserializer.CheckRemainingBytes(byte_data_length.GetIndex());
 				auto byte_data_buffer = make_uniq<StringDeserializeHolder>(byte_data_length.GetIndex());
 				// directly read into a string buffer we can glue to the vector
 				deserializer.ReadProperty(109, "byte_data", byte_data_buffer->data.get(), byte_data_length.GetIndex());

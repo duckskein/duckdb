@@ -28,6 +28,12 @@ PhysicalComparisonJoin::PhysicalComparisonJoin(PhysicalPlan &physical_plan, Logi
 	}
 }
 
+PhysicalComparisonJoin::PhysicalComparisonJoin(PhysicalPlan &physical_plan, PhysicalOperatorType type,
+                                               vector<LogicalType> types, JoinType join_type,
+                                               idx_t estimated_cardinality)
+    : PhysicalJoin(physical_plan, type, std::move(types), join_type, estimated_cardinality) {
+}
+
 InsertionOrderPreservingMap<string> PhysicalComparisonJoin::ParamsToString() const {
 	InsertionOrderPreservingMap<string> result;
 	result["Join Type"] = EnumUtil::ToString(join_type);

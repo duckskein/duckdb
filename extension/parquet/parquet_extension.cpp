@@ -35,6 +35,7 @@
 #include "duckdb/common/serializer/serializer.hpp"
 #include "duckdb/common/type_visitor.hpp"
 #include "duckdb/function/copy_function.hpp"
+#include "duckdb/function/function_serialization.hpp"
 #include "duckdb/function/pragma_function.hpp"
 #include "duckdb/main/config.hpp"
 #include "duckdb/main/extension/extension_loader.hpp"
@@ -828,6 +829,9 @@ static void ParquetCopySerialize(Serializer &serializer, const FunctionData &bin
 	                                    default_value.data_page_size_limit);
 	serializer.WritePropertyWithDefault(122, "write_page_index", bind_data.write_page_index,
 	                                    default_value.write_page_index);
+	if (FunctionSerializer::IsStrict(serializer)) {
+		serializer.WriteProperty(123, "enable_bloom_filters", bind_data.enable_bloom_filters);
+	}
 }
 
 static unique_ptr<FunctionData> ParquetCopyDeserialize(Deserializer &deserializer, CopyFunction &function) {
@@ -872,6 +876,8 @@ static unique_ptr<FunctionData> ParquetCopyDeserialize(Deserializer &deserialize
 	    deserializer.ReadPropertyWithExplicitDefault(121, "data_page_size_limit", default_value.data_page_size_limit);
 	data->write_page_index =
 	    deserializer.ReadPropertyWithExplicitDefault(122, "write_page_index", default_value.write_page_index);
+	data->enable_bloom_filters =
+	    deserializer.ReadPropertyWithExplicitDefault(123, "enable_bloom_filters", default_value.enable_bloom_filters);
 
 	return std::move(data);
 }

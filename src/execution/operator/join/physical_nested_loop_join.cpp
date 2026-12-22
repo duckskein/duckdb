@@ -38,6 +38,12 @@ PhysicalNestedLoopJoin::PhysicalNestedLoopJoin(PhysicalPlan &physical_plan, Logi
                              nullptr) {
 }
 
+PhysicalNestedLoopJoin::PhysicalNestedLoopJoin(PhysicalPlan &physical_plan, vector<LogicalType> types,
+                                               JoinType join_type, idx_t estimated_cardinality)
+    : PhysicalComparisonJoin(physical_plan, PhysicalOperatorType::NESTED_LOOP_JOIN, std::move(types), join_type,
+                             estimated_cardinality) {
+}
+
 bool PhysicalJoin::HasNullValues(DataChunk &chunk) {
 	for (idx_t col_idx = 0; col_idx < chunk.ColumnCount(); col_idx++) {
 		auto entries = chunk.data[col_idx].Validity();

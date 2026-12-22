@@ -21,6 +21,9 @@ public:
 public:
 	PhysicalAsOfJoin(PhysicalPlan &physical_plan, LogicalComparisonJoin &op, PhysicalOperator &left,
 	                 PhysicalOperator &right, vector<column_t> lhs_partition_cols, vector<column_t> rhs_partition_cols);
+	//! Restores an AsOf join from its static fields, which the caller sets; see PhysicalPlanCodec
+	PhysicalAsOfJoin(PhysicalPlan &physical_plan, vector<LogicalType> types, JoinType join_type,
+	                 idx_t estimated_cardinality);
 
 	vector<LogicalType> join_key_types;
 	vector<column_t> null_sensitive;

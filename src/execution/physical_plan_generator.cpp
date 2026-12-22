@@ -215,11 +215,15 @@ PhysicalOperator &PhysicalPlanGenerator::CreatePlanInternal(LogicalOperator &op)
 	throw InternalException("Physical plan generator - no plan generated");
 }
 
-ArenaAllocator &PhysicalPlanGenerator::ArenaRef() {
+PhysicalPlan &PhysicalPlanGenerator::PlanRef() {
 	if (!physical_plan) {
 		physical_plan = make_uniq<PhysicalPlan>(Allocator::Get(context));
 	}
-	return physical_plan->ArenaRef();
+	return *physical_plan;
+}
+
+ArenaAllocator &PhysicalPlanGenerator::ArenaRef() {
+	return PlanRef().ArenaRef();
 }
 
 } // namespace duckdb

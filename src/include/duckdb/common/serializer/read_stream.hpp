@@ -11,6 +11,7 @@
 #include "duckdb/common/query_context.hpp"
 #include "duckdb/common/common.hpp"
 #include "duckdb/common/exception.hpp"
+#include "duckdb/common/optional_idx.hpp"
 #include "duckdb/common/vector.hpp"
 
 #include <type_traits>
@@ -36,6 +37,11 @@ public:
 		T value;
 		ReadData(context, data_ptr_cast(&value), sizeof(T));
 		return value;
+	}
+
+	//! Returns the remaining bytes if the stream length is known, or an invalid index otherwise.
+	virtual optional_idx RemainingBytes() const {
+		return optional_idx();
 	}
 
 	virtual ~ReadStream() {

@@ -244,6 +244,12 @@ public:
 	                         unique_ptr<FunctionData> inner_bind_info, const LogicalType &buffer_struct,
 	                         const vector<SortedAggregateStateOrder> &orders, idx_t argument_count);
 
+	//! Whether an aggregate is the wrapper that BindSortedAggregate replaced an ordered aggregate with
+	DUCKDB_API static bool IsSortedAggregate(const BoundAggregateFunction &function);
+	//! The reverse of BindSortedAggregate: the aggregate in the wrapper, with its ORDER BY
+	DUCKDB_API static unique_ptr<BoundAggregateExpression>
+	UnbindSortedAggregate(const BoundAggregateExpression &expr);
+
 	DUCKDB_API unique_ptr<BoundWindowExpression>
 	BindWindowFunction(shared_ptr<const WindowFunction> function, vector<unique_ptr<Expression>> children,
 	                   vector<pair<Identifier, unique_ptr<Expression>>> keyword_args, vector<LogicalType> &order_types,

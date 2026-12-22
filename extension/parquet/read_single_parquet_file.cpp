@@ -1,5 +1,7 @@
 #include "duckdb/common/multi_file/multi_file_list.hpp"
 #include "duckdb/common/multi_file/table_function_multi_file.hpp"
+#include "duckdb/common/serializer/deserializer.hpp"
+#include "duckdb/common/serializer/serializer.hpp"
 #include "parquet_multi_file_info.hpp"
 #include "duckdb/common/enum_util.hpp"
 #include "parquet_reader.hpp"
@@ -147,7 +149,7 @@ static unique_ptr<FunctionData> ReadSingleParquetFileBind(ClientContext &context
 	if (file_input.expected_bind_data) {
 		// expressions pushed into the scan after the schema was bound are read from this file in the same way
 		auto &expected = file_input.expected_bind_data->Cast<ReadSingleParquetFileData>();
-		if (expected.file.path == result->file.path) {
+		if (!file_input.multi_file_scan || expected.file.path == result->file.path) {
 			for (auto &entry : expected.projection_expressions) {
 				result->AddProjectionExpression(entry.first, entry.second);
 				if (entry.first < return_types.size()) {
@@ -422,6 +424,10 @@ static vector<column_t> ReadSingleParquetFileRowIdColumns(ClientContext &context
 static unique_ptr<BaseStatistics>
 ReadSingleParquetFileStatistics(ClientContext &context, const FunctionData *bind_data_p, column_t column_index) {
 	auto &parquet_data = bind_data_p->Cast<ReadSingleParquetFileData>();
+	if (!parquet_data.metadata) {
+		// the bind data was restored, and the file is only read when it is scanned
+		return nullptr;
+	}
 	if (IsVirtualColumn(column_index)) {
 		return ParquetReader::ReadVirtualColumnStatistics(context, parquet_data.options, parquet_data.metadata,
 		                                                  column_index);
@@ -458,6 +464,41 @@ static vector<PartitionStatistics> ReadSingleParquetFilePartitionStats(ClientCon
 	return result;
 }
 
+//! The metadata and the reader that binding read are not serialized - a restored scan reads the file again
+static void SerializeReadSingleParquetFileData(Serializer &serializer, const FunctionData &bind_data) {
+	auto &parquet_data = bind_data.Cast<ReadSingleParquetFileData>();
+	serializer.WriteProperty(100, "file", parquet_data.file.ToValue());
+	// serialized the way the multi-file parquet reader serializes its options - a single file has no multi-file options
+	serializer.WriteProperty(101, "options", ParquetOptionsSerialization(parquet_data.options, MultiFileOptions()));
+	serializer.WriteProperty(102, "parquet_names", parquet_data.parquet_names);
+	serializer.WriteProperty(103, "parquet_types", parquet_data.parquet_types);
+	serializer.WriteProperty(104, "columns", parquet_data.columns);
+	serializer.WriteProperty(105, "cardinality", parquet_data.cardinality);
+	serializer.WriteProperty(106, "projection_expressions", parquet_data.projection_expressions);
+	serializer.WriteProperty(107, "variant_legacy_encoding", parquet_data.options.variant_legacy_encoding);
+}
+
+static unique_ptr<FunctionData> DeserializeReadSingleParquetFileData(Deserializer &deserializer) {
+	auto result = make_uniq<ReadSingleParquetFileData>();
+	result->file = OpenFileInfo::FromValue(deserializer.ReadProperty<Value>(100, "file"), "read_single_parquet_file");
+	result->options = deserializer.ReadProperty<ParquetOptionsSerialization>(101, "options").parquet_options;
+	result->parquet_names = deserializer.ReadProperty<vector<Identifier>>(102, "parquet_names");
+	result->parquet_types = deserializer.ReadProperty<vector<LogicalType>>(103, "parquet_types");
+	result->columns = deserializer.ReadProperty<vector<MultiFileColumnDefinition>>(104, "columns");
+	result->cardinality = deserializer.ReadProperty<optional_idx>(105, "cardinality");
+	result->projection_expressions = deserializer.ReadProperty<unordered_map<idx_t, ParquetReaderProjectionExpression>>(
+	    106, "projection_expressions");
+	for (const auto &entry : result->projection_expressions) {
+		if (entry.first >= result->columns.size() ||
+		    entry.second.type != ParquetReaderProjectionExpressionType::BYTE_LENGTH ||
+		    entry.second.return_type != LogicalType::BIGINT) {
+			throw SerializationException("Physical plan codec: invalid Parquet projection expression");
+		}
+	}
+	result->options.variant_legacy_encoding = deserializer.ReadProperty<bool>(107, "variant_legacy_encoding");
+	return std::move(result);
+}
+
 bool ParquetScanFunction::ProjectionExpressionPushdown(ClientContext &context,
                                                        const TableFunctionProjectionExpressionInput &input) {
 	if (input.expr.GetExpressionClass() != ExpressionClass::BOUND_FUNCTION) {
@@ -474,7 +515,8 @@ bool ParquetScanFunction::ProjectionExpressionPushdown(ClientContext &context,
 	}
 	// Don't do pushdown with multiple files - the metadata of all but the first file is not available upfront, and
 	// the files may have their columns in a different order
-	if (bind_data.file_list->GetExpandResult() == FileExpandResult::MULTIPLE_FILES || !bind_data.initial_reader) {
+	if (bind_data.file_list->GetExpandResult() != FileExpandResult::SINGLE_FILE || !bind_data.initial_reader ||
+	    bind_data.initial_reader->file.path != bind_data.file_list->GetFirstFile().path) {
 		return false;
 	}
 	const auto &column_id = input.get.GetColumnIds()[input.column_index];
@@ -529,6 +571,7 @@ bool ParquetScanFunction::ProjectionExpressionPushdown(ClientContext &context,
 		reader.columns[idx].type = type;
 	}
 	auto &data = bind_data.bind_data->Cast<TableFunctionMultiFileData>();
+	data.options.multi_file_scan = false;
 	if (idx < data.options.expected_types.size()) {
 		data.options.expected_types[idx] = type;
 	}
@@ -573,6 +616,8 @@ TableFunctionMultiFileSettings ParquetScanFunction::GetMultiFileSettings() {
 	// the order the filters are best applied in is learned while reading, and carries over to the next file
 	settings.reuses_local_state = true;
 	settings.reports_bytes_scanned = true;
+	settings.serialize_bind_data = SerializeReadSingleParquetFileData;
+	settings.deserialize_bind_data = DeserializeReadSingleParquetFileData;
 	return settings;
 }
 

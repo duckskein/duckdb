@@ -130,10 +130,11 @@ PhysicalHashAggregate::PhysicalHashAggregate(PhysicalPlan &physical_plan, Client
                                              vector<unique_ptr<Expression>> groups_p,
                                              vector<GroupingSet> grouping_sets_p,
                                              vector<unsafe_vector<ProjectionIndex>> grouping_functions_p,
-                                             idx_t estimated_cardinality, TupleDataValidityType group_validity,
-                                             TupleDataValidityType distinct_validity)
+                                             idx_t estimated_cardinality, TupleDataValidityType group_validity_p,
+                                             TupleDataValidityType distinct_validity_p)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::HASH_GROUP_BY, std::move(types), estimated_cardinality),
-      grouping_sets(std::move(grouping_sets_p)) {
+      grouping_sets(std::move(grouping_sets_p)), group_validity(group_validity_p),
+      distinct_validity(distinct_validity_p) {
 	// get a list of all aggregates to be computed
 	const idx_t group_count = groups_p.size();
 	if (grouping_sets.empty()) {

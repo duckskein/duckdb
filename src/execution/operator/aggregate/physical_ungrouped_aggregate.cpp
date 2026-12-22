@@ -30,10 +30,10 @@ namespace duckdb {
 PhysicalUngroupedAggregate::PhysicalUngroupedAggregate(PhysicalPlan &physical_plan, vector<LogicalType> types,
                                                        vector<unique_ptr<Expression>> expressions,
                                                        idx_t estimated_cardinality,
-                                                       TupleDataValidityType distinct_validity)
+                                                       TupleDataValidityType distinct_validity_p)
     : PhysicalOperator(physical_plan, PhysicalOperatorType::UNGROUPED_AGGREGATE, std::move(types),
                        estimated_cardinality),
-      aggregates(std::move(expressions)) {
+      aggregates(std::move(expressions)), distinct_validity(distinct_validity_p) {
 	distinct_collection_info = DistinctAggregateCollectionInfo::Create(aggregates);
 	if (!distinct_collection_info) {
 		return;

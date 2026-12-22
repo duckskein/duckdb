@@ -627,6 +627,35 @@ FunctionBinder::BindSortedAggregateState(ClientContext &context, const BoundAggr
 	return make_pair(std::move(result_function), std::move(bind_data));
 }
 
+bool FunctionBinder::IsSortedAggregate(const BoundAggregateFunction &function) {
+	return function.GetCallbacks().GetStateUpdateCallback() == SortedAggregateFunction::ScatterUpdate;
+}
+
+unique_ptr<BoundAggregateExpression> FunctionBinder::UnbindSortedAggregate(const BoundAggregateExpression &expr) {
+	auto &bind_data = expr.BindInfo()->Cast<SortedAggregateBindData>();
+	auto &children = expr.GetChildren();
+	const auto argument_count = bind_data.scan_cols.size();
+	vector<unique_ptr<Expression>> arguments;
+	for (idx_t i = 0; i < argument_count; i++) {
+		arguments.push_back(children[i]->Copy());
+	}
+	auto result = make_uniq<BoundAggregateExpression>(
+	    bind_data.function, std::move(arguments), expr.GetFilter() ? expr.GetFilter()->Copy() : nullptr,
+	    bind_data.bind_info ? bind_data.bind_info->Copy() : nullptr, expr.GetAggregateType());
+	result->SetAlias(expr.GetAlias());
+	result->StateExportModeMutable() = expr.StateExportMode();
+	auto order_bys = make_uniq<BoundOrderModifier>();
+	// the sort prefixes the buffered columns with the group number, its first key
+	for (idx_t i = 1; i < bind_data.orders.size(); i++) {
+		auto &order = bind_data.orders[i];
+		auto &key = bind_data.sorted_on_args ? children[order.expression->Cast<BoundReferenceExpression>().Index() - 1]
+		                                     : children[argument_count + i - 1];
+		order_bys->orders.emplace_back(order.type, order.null_order, key->Copy());
+	}
+	result->GetOrderBysMutable() = std::move(order_bys);
+	return result;
+}
+
 void FunctionBinder::BindSortedAggregate(ClientContext &context, BoundAggregateExpression &expr,
                                          const vector<unique_ptr<Expression>> &groups,
                                          optional_ptr<vector<GroupingSet>> grouping_sets) {

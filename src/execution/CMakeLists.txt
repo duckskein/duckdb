@@ -20,6 +20,7 @@ add_library_unity(
   mark_join_row_comparison.cpp
   perfect_aggregate_hashtable.cpp
   physical_operator.cpp
+  physical_plan_codec.cpp
   physical_plan_generator.cpp
   row_id_deduplicator.cpp
   radix_ht_adaptivity.cpp

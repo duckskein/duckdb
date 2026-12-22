@@ -48,6 +48,9 @@ public:
 	                 idx_t estimated_cardinality, unique_ptr<JoinFilterPushdownInfo> pushdown_info);
 	PhysicalHashJoin(PhysicalPlan &physical_plan, LogicalOperator &op, PhysicalOperator &left, PhysicalOperator &right,
 	                 vector<JoinCondition> cond, JoinType join_type, idx_t estimated_cardinality);
+	//! Restores a hash join from its static fields, which the caller sets; see PhysicalPlanCodec
+	PhysicalHashJoin(PhysicalPlan &physical_plan, vector<LogicalType> types, JoinType join_type,
+	                 idx_t estimated_cardinality);
 
 	//! Initialize HT for this operator
 	unique_ptr<JoinHashTable> InitializeHashTable(ClientContext &context, idx_t initial_radix_bits) const;

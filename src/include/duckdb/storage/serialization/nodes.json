@@ -872,6 +872,287 @@
     "pointer_type": "none"
   },
   {
+    "class": "CSVReaderOptions",
+    "includes": [
+      "duckdb/execution/operator/csv_scanner/csv_reader_options.hpp"
+    ],
+    "finalize_deserialization": [
+      "result.compression = FileCompressionType(std::move(compression));"
+    ],
+    "members": [
+      {
+        "id": 100,
+        "name": "delimiter",
+        "type": "CSVOption<string>",
+        "property": "dialect_options.state_machine_options.delimiter"
+      },
+      {
+        "id": 101,
+        "name": "quote",
+        "type": "CSVOption<char>",
+        "property": "dialect_options.state_machine_options.quote"
+      },
+      {
+        "id": 102,
+        "name": "escape",
+        "type": "CSVOption<char>",
+        "property": "dialect_options.state_machine_options.escape"
+      },
+      {
+        "id": 103,
+        "name": "comment",
+        "type": "CSVOption<char>",
+        "property": "dialect_options.state_machine_options.comment"
+      },
+      {
+        "id": 104,
+        "name": "new_line",
+        "type": "CSVOption<NewLineIdentifier>",
+        "property": "dialect_options.state_machine_options.new_line"
+      },
+      {
+        "id": 105,
+        "name": "strict_mode",
+        "type": "CSVOption<bool>",
+        "property": "dialect_options.state_machine_options.strict_mode"
+      },
+      {
+        "id": 106,
+        "name": "num_cols",
+        "type": "idx_t",
+        "property": "dialect_options.num_cols"
+      },
+      {
+        "id": 107,
+        "name": "header",
+        "type": "CSVOption<bool>",
+        "property": "dialect_options.header"
+      },
+      {
+        "id": 108,
+        "name": "date_format",
+        "type": "map<LogicalTypeId, CSVOption<StrpTimeFormat>>",
+        "property": "dialect_options.date_format"
+      },
+      {
+        "id": 109,
+        "name": "skip_rows",
+        "type": "CSVOption<idx_t>",
+        "property": "dialect_options.skip_rows"
+      },
+      {
+        "id": 110,
+        "name": "rows_until_header",
+        "type": "idx_t",
+        "property": "dialect_options.rows_until_header"
+      },
+      {
+        "id": 111,
+        "name": "ignore_errors",
+        "type": "CSVOption<bool>"
+      },
+      {
+        "id": 112,
+        "name": "store_rejects",
+        "type": "CSVOption<bool>"
+      },
+      {
+        "id": 113,
+        "name": "rejects_table_name",
+        "type": "CSVOption<string>"
+      },
+      {
+        "id": 114,
+        "name": "rejects_scan_name",
+        "type": "CSVOption<string>"
+      },
+      {
+        "id": 115,
+        "name": "rejects_limit",
+        "type": "idx_t"
+      },
+      {
+        "id": 116,
+        "name": "rejects_line_size_limit",
+        "type": "idx_t"
+      },
+      {
+        "id": 117,
+        "name": "buffer_sample_size",
+        "type": "idx_t"
+      },
+      {
+        "id": 118,
+        "name": "null_str",
+        "type": "vector<string>"
+      },
+      {
+        "id": 119,
+        "name": "compression",
+        "type": "string",
+        "serialize_property": "compression.ToString()",
+        "deserialize_property": "compression",
+        "deserialize_skip_assign": true
+      },
+      {
+        "id": 120,
+        "name": "allow_quoted_nulls",
+        "type": "bool"
+      },
+      {
+        "id": 121,
+        "name": "thousands_separator",
+        "type": "char"
+      },
+      {
+        "id": 122,
+        "name": "sql_types_per_column",
+        "type": "identifier_map_t<idx_t>"
+      },
+      {
+        "id": 123,
+        "name": "sql_type_list",
+        "type": "vector<LogicalType>"
+      },
+      {
+        "id": 124,
+        "name": "name_list",
+        "type": "vector<Identifier>"
+      },
+      {
+        "id": 125,
+        "name": "columns_set",
+        "type": "bool"
+      },
+      {
+        "id": 126,
+        "name": "auto_type_candidates",
+        "type": "vector<LogicalType>"
+      },
+      {
+        "id": 127,
+        "name": "sniffer_user_mismatch_error",
+        "type": "string"
+      },
+      {
+        "id": 128,
+        "name": "was_type_manually_set",
+        "type": "vector<bool>"
+      },
+      {
+        "id": 129,
+        "name": "maximum_line_size",
+        "type": "CSVOption<idx_t>"
+      },
+      {
+        "id": 130,
+        "name": "normalize_names",
+        "type": "bool"
+      },
+      {
+        "id": 131,
+        "name": "force_not_null_names",
+        "type": "unordered_set<string>"
+      },
+      {
+        "id": 132,
+        "name": "force_not_null",
+        "type": "vector<bool>"
+      },
+      {
+        "id": 133,
+        "name": "files_to_sniff",
+        "type": "int64_t"
+      },
+      {
+        "id": 134,
+        "name": "sample_size_chunks",
+        "type": "idx_t"
+      },
+      {
+        "id": 135,
+        "name": "all_varchar",
+        "type": "bool"
+      },
+      {
+        "id": 136,
+        "name": "auto_detect",
+        "type": "bool"
+      },
+      {
+        "id": 137,
+        "name": "file_path",
+        "type": "string"
+      },
+      {
+        "id": 138,
+        "name": "buffer_size_option",
+        "type": "CSVOption<idx_t>"
+      },
+      {
+        "id": 139,
+        "name": "decimal_separator",
+        "type": "string"
+      },
+      {
+        "id": 140,
+        "name": "null_padding",
+        "type": "bool"
+      },
+      {
+        "id": 141,
+        "name": "parallel",
+        "type": "bool"
+      },
+      {
+        "id": 142,
+        "name": "encoding",
+        "type": "string"
+      },
+      {
+        "id": 143,
+        "name": "user_defined_parameters",
+        "type": "identifier_tree_t<string>"
+      },
+      {
+        "id": 144,
+        "name": "force_quote",
+        "type": "vector<bool>"
+      },
+      {
+        "id": 145,
+        "name": "prefix",
+        "type": "string"
+      },
+      {
+        "id": 146,
+        "name": "suffix",
+        "type": "string"
+      },
+      {
+        "id": 147,
+        "name": "write_newline",
+        "type": "string"
+      },
+      {
+        "id": 148,
+        "name": "write_date_format",
+        "type": "map<LogicalTypeId, Value>"
+      },
+      {
+        "id": 149,
+        "name": "has_format",
+        "type": "map<LogicalTypeId, bool>"
+      },
+      {
+        "id": 150,
+        "name": "multi_file_reader",
+        "type": "bool"
+      }
+    ],
+    "pointer_type": "none"
+  },
+  {
     "class": "SerializedCSVReaderOptions",
     "includes": [
       "duckdb/function/table/read_csv.hpp"

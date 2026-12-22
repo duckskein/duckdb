@@ -1,8 +1,11 @@
 #include "duckdb/common/multi_file/table_function_multi_file.hpp"
 
 #include <algorithm>
+#include <typeinfo>
 
 #include "duckdb/common/bind_helpers.hpp"
+#include "duckdb/common/serializer/deserializer.hpp"
+#include "duckdb/common/serializer/serializer.hpp"
 
 #include "duckdb/execution/execution_context.hpp"
 #include "duckdb/function/function_set.hpp"
@@ -847,6 +850,95 @@ static void TableFunctionMultiFileGetMetrics(TableFunctionGetMetricsInput &input
 	input.operator_metrics.total_row_groups_to_scan = scan_state.collected_total;
 }
 
+bool TableFunctionMultiFileWrapper::CanSerializeBindData(optional_ptr<const FunctionData> bind_data_p) {
+	auto bind_data = dynamic_cast<const MultiFileBindData *>(bind_data_p.get());
+	if (!bind_data) {
+		return false;
+	}
+	auto &reader = *bind_data->multi_file_reader;
+	if (typeid(reader) != typeid(MultiFileReader)) {
+		return false;
+	}
+	auto wrapper = dynamic_cast<const TableFunctionMultiFileWrapper *>(bind_data->interface.get());
+	return wrapper && wrapper->settings.serialize_bind_data;
+}
+
+void TableFunctionMultiFileWrapper::SerializeBindData(Serializer &serializer, const MultiFileBindData &bind_data) {
+	vector<Value> files;
+	for (auto &file : bind_data.file_list->GetAllFiles()) {
+		files.push_back(file.ToValue());
+	}
+	serializer.WriteProperty(100, "files", files);
+	serializer.WriteProperty(101, "file_options", bind_data.file_options);
+	serializer.WriteProperty(102, "reader_bind", bind_data.reader_bind);
+	serializer.WriteProperty(103, "schema", bind_data.reader_bind.schema);
+	serializer.WriteProperty(104, "mapping", bind_data.reader_bind.mapping);
+	serializer.WriteProperty(105, "columns", bind_data.columns);
+	serializer.WriteProperty(106, "types", bind_data.types);
+	serializer.WriteProperty(107, "names", bind_data.names);
+	serializer.WriteProperty(108, "virtual_columns", bind_data.virtual_columns);
+	serializer.WriteProperty(109, "table_columns", bind_data.table_columns);
+
+	auto &data = bind_data.bind_data->Cast<TableFunctionMultiFileData>();
+	serializer.WriteProperty(110, "named_parameters", data.options.named_parameters);
+	serializer.WriteProperty(111, "expected_names", data.options.expected_names);
+	serializer.WriteProperty(112, "expected_types", data.options.expected_types);
+	serializer.WriteProperty(113, "multi_file_scan", data.options.multi_file_scan);
+	// the initial reader, which is left out, has the cardinality if there is one - see GetCardinality
+	auto cardinality = data.cardinality;
+	if (bind_data.initial_reader) {
+		cardinality = bind_data.initial_reader->Cast<TableFunctionFileReader>().GetCardinality();
+	}
+	serializer.WriteProperty(114, "cardinality", cardinality);
+	auto &schema_bind_data = data.options.schema_bind_data;
+	serializer.WriteProperty(115, "has_schema_bind_data", schema_bind_data != nullptr);
+	if (schema_bind_data) {
+		auto &wrapper = static_cast<const TableFunctionMultiFileWrapper &>(*bind_data.interface);
+		serializer.WriteObject(116, "schema_bind_data", [&](Serializer &object) {
+			wrapper.settings.serialize_bind_data(object, *schema_bind_data);
+		});
+	}
+}
+
+unique_ptr<FunctionData> TableFunctionMultiFileWrapper::DeserializeBindData(Deserializer &deserializer,
+                                                                            const BoundTableFunction &function) {
+	auto info = dynamic_cast<const TableFunctionMultiFileInfo *>(function.function_info.get());
+	if (!info || !info->settings.deserialize_bind_data) {
+		throw SerializationException("The bind data of table function %s cannot be restored", function.GetName());
+	}
+	auto result = make_uniq<MultiFileBindData>();
+	vector<OpenFileInfo> files;
+	for (auto &file : deserializer.ReadProperty<vector<Value>>(100, "files")) {
+		files.push_back(OpenFileInfo::FromValue(file, function.GetName()));
+	}
+	result->file_list = make_shared_ptr<SimpleMultiFileList>(std::move(files));
+	result->multi_file_reader = MultiFileReader::CreateDefault(function.GetName().GetIdentifierName());
+	result->interface = make_uniq<TableFunctionMultiFileWrapper>(info->function, info->settings);
+	result->file_options = deserializer.ReadProperty<MultiFileOptions>(101, "file_options");
+	result->reader_bind = deserializer.ReadProperty<MultiFileReaderBindData>(102, "reader_bind");
+	result->reader_bind.schema = deserializer.ReadProperty<vector<MultiFileColumnDefinition>>(103, "schema");
+	result->reader_bind.mapping = deserializer.ReadProperty<MultiFileColumnMappingMode>(104, "mapping");
+	result->columns = deserializer.ReadProperty<vector<MultiFileColumnDefinition>>(105, "columns");
+	result->types = deserializer.ReadProperty<vector<LogicalType>>(106, "types");
+	result->names = deserializer.ReadProperty<vector<Identifier>>(107, "names");
+	result->virtual_columns = deserializer.ReadProperty<virtual_column_map_t>(108, "virtual_columns");
+	result->table_columns = deserializer.ReadProperty<vector<string>>(109, "table_columns");
+
+	auto data = make_uniq<TableFunctionMultiFileData>();
+	data->options.named_parameters = deserializer.ReadProperty<named_argument_map_t>(110, "named_parameters");
+	data->options.expected_names = deserializer.ReadProperty<vector<Identifier>>(111, "expected_names");
+	data->options.expected_types = deserializer.ReadProperty<vector<LogicalType>>(112, "expected_types");
+	data->options.multi_file_scan = deserializer.ReadProperty<bool>(113, "multi_file_scan");
+	data->cardinality = deserializer.ReadProperty<optional_idx>(114, "cardinality");
+	if (deserializer.ReadProperty<bool>(115, "has_schema_bind_data")) {
+		deserializer.ReadObject(116, "schema_bind_data", [&](Deserializer &object) {
+			data->options.schema_bind_data = info->settings.deserialize_bind_data(object);
+		});
+	}
+	result->bind_data = std::move(data);
+	return std::move(result);
+}
+
 vector<PartitionStatistics> TableFunctionMultiFileWrapper::GetPartitionStats(ClientContext &context,
                                                                              GetPartitionStatsInput &input) {
 	vector<PartitionStatistics> result;
@@ -906,12 +998,8 @@ TableFunction TableFunctionMultiFileWrapper::CreateFunction(TableFunction single
 	// NOTE: callbacks that take bind data are NOT forwarded - through the wrapper they are handed the bind data of
 	// the multi-file scan, not the bind data the wrapped function produced for a file. A format that wants one sets
 	// it on the function this returns
-	if (!bind) {
-		// the bind below reads the wrapped function from here - a function that brought its own bind does not need
-		// this, and leaves the slot to whoever binds it
-		result.function_info =
-		    make_shared_ptr<TableFunctionMultiFileInfo>(std::move(single_file_function), std::move(settings));
-	}
+	result.function_info =
+	    make_shared_ptr<TableFunctionMultiFileInfo>(std::move(single_file_function), std::move(settings));
 	return std::move(result);
 }
 

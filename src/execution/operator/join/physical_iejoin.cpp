@@ -71,6 +71,12 @@ PhysicalIEJoin::PhysicalIEJoin(PhysicalPlan &physical_plan, LogicalComparisonJoi
     : PhysicalIEJoin(physical_plan, op, left, right, std::move(cond), join_type, estimated_cardinality, nullptr) {
 }
 
+PhysicalIEJoin::PhysicalIEJoin(PhysicalPlan &physical_plan, vector<LogicalType> types, JoinType join_type,
+                               idx_t estimated_cardinality)
+    : PhysicalRangeJoin(physical_plan, PhysicalOperatorType::IE_JOIN, std::move(types), join_type,
+                        estimated_cardinality) {
+}
+
 //===--------------------------------------------------------------------===//
 // Sink
 //===--------------------------------------------------------------------===//

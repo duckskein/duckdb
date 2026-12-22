@@ -333,6 +333,11 @@ bool PhysicalRangeJoin::LessThan(const JoinCondition &a, const JoinCondition &b)
 	}
 }
 
+PhysicalRangeJoin::PhysicalRangeJoin(PhysicalPlan &physical_plan, PhysicalOperatorType type, vector<LogicalType> types,
+                                     JoinType join_type, idx_t estimated_cardinality)
+    : PhysicalComparisonJoin(physical_plan, type, std::move(types), join_type, estimated_cardinality) {
+}
+
 PhysicalRangeJoin::PhysicalRangeJoin(PhysicalPlan &physical_plan, LogicalComparisonJoin &op, PhysicalOperatorType type,
                                      PhysicalOperator &left, PhysicalOperator &right, vector<JoinCondition> cond,
                                      JoinType join_type, idx_t estimated_cardinality,

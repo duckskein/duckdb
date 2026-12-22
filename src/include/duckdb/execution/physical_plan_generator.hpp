@@ -122,8 +122,10 @@ public:
 		return physical_plan->Make<T>(std::forward<ARGS>(args)...);
 	}
 
-	//! Get a reference to the ArenaAllocator of the underlying physical plan.
+	//! Get a reference to the underlying physical plan, to which a logical extension operator can add its operators.
 	//! Creates a new (empty) physical plan if none exists yet.
+	PhysicalPlan &PlanRef();
+	//! Get a reference to the ArenaAllocator of the underlying physical plan.
 	ArenaAllocator &ArenaRef();
 
 public:

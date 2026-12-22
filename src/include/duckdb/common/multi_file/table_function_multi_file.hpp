@@ -139,6 +139,10 @@ typedef unique_ptr<FunctionData> (*table_function_combine_schema_t)(ClientContex
                                                                     TableFunctionCombineSchemaInput &input,
                                                                     vector<LogicalType> &return_types,
                                                                     vector<Identifier> &names);
+//! Serialize and restore the bind data of the wrapped function, for physical plans. In contrast to the callbacks of a
+//! table function, these are not used for logical plans: they leave out what only planning needs
+typedef void (*table_function_serialize_bind_data_t)(Serializer &serializer, const FunctionData &bind_data);
+typedef unique_ptr<FunctionData> (*table_function_deserialize_bind_data_t)(Deserializer &deserializer);
 //! The columns of the file a function reads, with their nested structure and identifiers. The files of a scan are
 //! mapped onto one another with these, so reporting only names and types is not enough
 typedef vector<MultiFileColumnDefinition> (*table_function_get_file_columns_t)(ClientContext &context,
@@ -200,6 +204,8 @@ struct TableFunctionMultiFileSettings {
 	table_function_prepare_read_ahead_t prepare_read_ahead = nullptr;
 	table_function_combine_schema_t combine_schema = nullptr;
 	table_function_get_file_columns_t get_file_columns = nullptr;
+	table_function_serialize_bind_data_t serialize_bind_data = nullptr;
+	table_function_deserialize_bind_data_t deserialize_bind_data = nullptr;
 	//! Whether one local state may be used to scan several files in turn - the scan then keeps the state it created
 	//! rather than making a new one per file, so that what the function learns while reading a file (like the order
 	//! its filters are best applied in) carries over to the next
@@ -354,10 +360,10 @@ public:
 
 public:
 	//! Wrap a single-file table function into a multi-file table function.
-	//! The wrapped function and the settings are kept in the result's "function_info", where the default bind reads
-	//! them. A format whose function is bound through a TableFunction other than this one - because a caller copies
-	//! it and puts info of its own in that slot, as DuckLake, Iceberg and Delta do with the parquet scan - passes a
-	//! "bind" of its own here instead, built on MultiFileBindWith. No info is then stored, leaving the slot free.
+	//! The wrapped function and the settings are kept in the result's "function_info", where the default bind and
+	//! DeserializeBindData read them. A format whose function is bound through a TableFunction other than this one -
+	//! because a caller copies it and puts info of its own in that slot, as DuckLake, Iceberg and Delta do with the
+	//! parquet scan - passes a "bind" of its own here instead, built on MultiFileBindWith.
 	static TableFunction CreateFunction(TableFunction single_file_function, Identifier name,
 	                                    TableFunctionMultiFileSettings settings = TableFunctionMultiFileSettings(),
 	                                    table_function_bind_t bind = nullptr);
@@ -388,6 +394,15 @@ public:
 	                                                      vector<LogicalType> &expected_types,
 	                                                      TableFunction single_file_function,
 	                                                      TableFunctionMultiFileSettings settings);
+
+	//! Whether SerializeBindData supports the bind data of a table function. A reader of another kind, like that of a
+	//! table format, has state of its own
+	static bool CanSerializeBindData(optional_ptr<const FunctionData> bind_data);
+	//! Serializes the bind data of a scan for a physical plan: its files, as the globs were expanded, and how to read
+	//! them. The readers that binding has opened are left out, so that a restored scan opens its files when it runs
+	static void SerializeBindData(Serializer &serializer, const MultiFileBindData &bind_data);
+	//! Restores the bind data of a scan by a function that this wrapper has created
+	static unique_ptr<FunctionData> DeserializeBindData(Deserializer &deserializer, const BoundTableFunction &function);
 
 	//! The row groups of a scan that reads a single file, as the wrapped function describes them - the files of a
 	//! scan over several files have not been opened at this point, so their row groups are unknown

@@ -24,6 +24,7 @@ class BaseStatistics;
 class Expression;
 class PrefixRangeFilter;
 struct DynamicFilterData;
+struct StrictFunctionSerialization;
 
 struct SelectivityOptionalFilterState final : public TableFilterState {
 	enum class FilterStatus { ACTIVE, PAUSED_DUE_TO_HIGH_SELECTIVITY };
@@ -229,6 +230,12 @@ public:
 
 	void SetValue(Value val);
 	void Reset();
+	//! In a physical plan, the scans share the filter with the Top-N that sets it while the plan runs. Its first use
+	//! defines the filter, and later ones refer to it
+	static void SerializeShared(Serializer &serializer, StrictFunctionSerialization &plan,
+	                            const shared_ptr<DynamicFilterData> &data);
+	static shared_ptr<DynamicFilterData> DeserializeShared(Deserializer &deserializer,
+	                                                       StrictFunctionSerialization &plan);
 	static bool CompareValue(ExpressionType comparison_type, const Value &constant, const Value &value);
 	static FilterPropagateResult CheckStatistics(const BaseStatistics &stats, ExpressionType comparison_type,
 	                                             const Value &constant);

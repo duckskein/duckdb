@@ -57,9 +57,16 @@ public:
 		return stream;
 	}
 
+	void CheckRemainingBytes(idx_t bytes) const final {
+		const auto remaining = stream.RemainingBytes();
+		if (remaining.IsValid() && bytes > remaining.GetIndex()) {
+			throw SerializationException("Failed to deserialize: data size %llu exceeds remaining stream bytes %llu",
+			                             bytes, remaining.GetIndex());
+		}
+	}
+
 private:
 	ReadStream &stream;
-	idx_t nesting_level = 0;
 
 	// Allow peeking 1 field ahead
 	bool has_buffered_field = false;

@@ -14,7 +14,16 @@ PhysicalBlockwiseNLJoin::PhysicalBlockwiseNLJoin(PhysicalPlan &physical_plan, Lo
                                                  PhysicalOperator &left, PhysicalOperator &right,
                                                  unique_ptr<Expression> condition, JoinType join_type,
                                                  idx_t estimated_cardinality)
-    : PhysicalJoin(physical_plan, op, PhysicalOperatorType::BLOCKWISE_NL_JOIN, join_type, estimated_cardinality),
+    : PhysicalBlockwiseNLJoin(physical_plan, op.types, left, right, std::move(condition), join_type,
+                              estimated_cardinality) {
+}
+
+PhysicalBlockwiseNLJoin::PhysicalBlockwiseNLJoin(PhysicalPlan &physical_plan, vector<LogicalType> types,
+                                                 PhysicalOperator &left, PhysicalOperator &right,
+                                                 unique_ptr<Expression> condition, JoinType join_type,
+                                                 idx_t estimated_cardinality)
+    : PhysicalJoin(physical_plan, PhysicalOperatorType::BLOCKWISE_NL_JOIN, std::move(types), join_type,
+                   estimated_cardinality),
       condition(std::move(condition)) {
 	children.push_back(left);
 	children.push_back(right);

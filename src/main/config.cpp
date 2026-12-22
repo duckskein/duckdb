@@ -136,6 +136,7 @@ static const ConfigurationOption internal_options[] = {
     DUCKDB_SETTING(DebugVerifyAggregateStateExportSetting),
     DUCKDB_SETTING(DebugVerifyBlocksSetting),
     DUCKDB_SETTING(DebugVerifyColumnBindingsSetting),
+    DUCKDB_SETTING(DebugVerifyPhysicalPlanCodecSetting),
     DUCKDB_SETTING_CALLBACK(DebugVerifyProgressSetting),
     DUCKDB_SETTING(DebugVerifyProgressIgnoreSetting),
     DUCKDB_SETTING(DebugVerifySerializerSetting),

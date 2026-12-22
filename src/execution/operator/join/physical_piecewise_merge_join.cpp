@@ -14,6 +14,12 @@
 
 namespace duckdb {
 
+PhysicalPiecewiseMergeJoin::PhysicalPiecewiseMergeJoin(PhysicalPlan &physical_plan, vector<LogicalType> types,
+                                                       JoinType join_type, idx_t estimated_cardinality)
+    : PhysicalRangeJoin(physical_plan, PhysicalOperatorType::PIECEWISE_MERGE_JOIN, std::move(types), join_type,
+                        estimated_cardinality) {
+}
+
 PhysicalPiecewiseMergeJoin::PhysicalPiecewiseMergeJoin(PhysicalPlan &physical_plan, LogicalComparisonJoin &op,
                                                        PhysicalOperator &left, PhysicalOperator &right,
                                                        vector<JoinCondition> cond, JoinType join_type,

@@ -56,6 +56,9 @@ public:
 	//! Throws if the read would exceed the capacity of the stream
 	void ReadData(data_ptr_t buffer, idx_t read_size) override;
 	void ReadData(QueryContext context, data_ptr_t buffer, idx_t read_size) override;
+	optional_idx RemainingBytes() const override {
+		return position <= capacity ? optional_idx(capacity - position) : optional_idx(0);
+	}
 
 	//! Rewind the stream to the start, keeping the capacity and the backing buffer intact
 	void Rewind();
