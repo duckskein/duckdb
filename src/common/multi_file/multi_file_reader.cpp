@@ -772,17 +772,17 @@ void MultiFileReader::GetVirtualColumns(ClientContext &context, MultiFileReaderB
 
 // Resolves `column_id` to a Value from info known without opening the file: filename, file_index,
 // or hive partitioning columns. `hive_partitions` is a caller-owned lazy cache.
-static bool TryResolvePreOpenConstant(column_t column_id, const string &file_path, idx_t file_list_idx,
+static bool TryResolvePreOpenConstant(column_t column_id, const OpenFileInfo &file, idx_t file_list_idx,
                                       const MultiFileReaderBindData &reader_bind, const MultiFileOptions &file_options,
                                       ClientContext &context, std::map<string, string> &hive_partitions,
                                       bool &hive_partitions_parsed, Value &out_constant) {
 	if ((reader_bind.filename_idx.IsValid() && column_id == reader_bind.filename_idx.GetIndex()) ||
 	    column_id == MultiFileReader::COLUMN_IDENTIFIER_FILENAME) {
-		out_constant = Value(file_path);
+		out_constant = Value(file.path);
 		return true;
 	}
 	if (column_id == MultiFileReader::COLUMN_IDENTIFIER_FILE_INDEX) {
-		out_constant = Value::UBIGINT(file_list_idx);
+		out_constant = Value::UBIGINT(file.file_index.IsValid() ? file.file_index.GetIndex() : file_list_idx);
 		return true;
 	}
 	auto &hive = reader_bind.hive_partitioning_indexes;
@@ -792,7 +792,7 @@ static bool TryResolvePreOpenConstant(column_t column_id, const string &file_pat
 		return false;
 	}
 	if (!hive_partitions_parsed) {
-		hive_partitions = HivePartitioning::Parse(file_path);
+		hive_partitions = HivePartitioning::Parse(file.path);
 		hive_partitions_parsed = true;
 	}
 	auto entry = hive_partitions.find(hp->value);
@@ -810,7 +810,6 @@ void MultiFileReader::FinalizeBind(MultiFileReaderData &reader_data, const Multi
                                    optional_ptr<MultiFileReaderGlobalState> global_state) {
 	// create a map of name -> column index
 	auto &local_columns = reader_data.reader->GetColumns();
-	auto &filename = reader_data.reader->GetFileName();
 	case_insensitive_map_t<idx_t> name_map;
 	// a column a file lacks is read as NULL when the schema is a union of the files - a schema given up front instead
 	// says what such a column is read as, which the column mapper takes care of
@@ -828,8 +827,8 @@ void MultiFileReader::FinalizeBind(MultiFileReaderData &reader_data, const Multi
 		auto global_idx = MultiFileGlobalIndex(i);
 		auto &col_id = global_column_ids[i];
 		auto column_id = col_id.GetPrimaryIndex();
-		if (TryResolvePreOpenConstant(column_id, filename, reader_data.reader->file_list_idx.GetIndex(), options,
-		                              file_options, context, hive_partitions, hive_partitions_parsed,
+		if (TryResolvePreOpenConstant(column_id, reader_data.reader->file, reader_data.reader->file_list_idx.GetIndex(),
+		                              options, file_options, context, hive_partitions, hive_partitions_parsed,
 		                              pre_open_constant)) {
 			reader_data.constant_map.Add(global_idx, pre_open_constant);
 			continue;
@@ -1190,23 +1189,36 @@ ReaderInitializeType MultiFileReader::InitializeReader(MultiFileReaderData &read
 	                     bind_data.reader_bind, bind_data.virtual_columns);
 }
 
+static void CheckRowGroupRangeSupport(const OpenFileInfo &file, const BaseFileReader &reader) {
+	if (file.row_groups && !reader.SupportsRowGroupRange()) {
+		throw InvalidInputException("The %s reader cannot read some row groups of file \"%s\"", reader.GetReaderType(),
+		                            file.path);
+	}
+}
+
 shared_ptr<BaseFileReader> MultiFileReader::CreateReader(ClientContext &context, GlobalTableFunctionState &gstate,
                                                          BaseUnionData &union_data,
                                                          const MultiFileBindData &bind_data) {
-	return bind_data.interface->CreateReader(context, gstate, union_data, bind_data);
+	auto reader = bind_data.interface->CreateReader(context, gstate, union_data, bind_data);
+	CheckRowGroupRangeSupport(union_data.file, *reader);
+	return reader;
 }
 
 shared_ptr<BaseFileReader> MultiFileReader::CreateReader(ClientContext &context, GlobalTableFunctionState &gstate,
                                                          const OpenFileInfo &file, idx_t file_idx,
                                                          const MultiFileBindData &bind_data) {
-	return bind_data.interface->CreateReader(context, gstate, file, file_idx, bind_data);
+	auto reader = bind_data.interface->CreateReader(context, gstate, file, file_idx, bind_data);
+	CheckRowGroupRangeSupport(file, *reader);
+	return reader;
 }
 
 shared_ptr<BaseFileReader> MultiFileReader::CreateReader(ClientContext &context, const OpenFileInfo &file,
                                                          BaseFileReaderOptions &options,
                                                          const MultiFileOptions &file_options,
                                                          MultiFileReaderInterface &interface) {
-	return interface.CreateReader(context, file, options, file_options);
+	auto reader = interface.CreateReader(context, file, options, file_options);
+	CheckRowGroupRangeSupport(file, *reader);
+	return reader;
 }
 
 bool MultiFileReader::CanSkipFileFromFilters(ClientContext &context, const OpenFileInfo &file, idx_t file_list_idx,
@@ -1226,7 +1238,7 @@ bool MultiFileReader::CanSkipFileFromFilters(ClientContext &context, const OpenF
 		auto projection_idx = it.GetIndex().GetIndex();
 		D_ASSERT(projection_idx < global_column_ids.size());
 		auto column_id = global_column_ids[projection_idx].GetPrimaryIndex();
-		if (!TryResolvePreOpenConstant(column_id, file.path, file_list_idx, reader_bind, file_options, context,
+		if (!TryResolvePreOpenConstant(column_id, file, file_list_idx, reader_bind, file_options, context,
 		                               hive_partitions, hive_partitions_parsed, constant)) {
 			continue;
 		}

@@ -105,6 +105,10 @@ public:
 		//! Whether or not to push casts into the cast map
 		return false;
 	}
+	//! Whether the reader can read some row groups of its file - see OpenFileInfo::row_groups
+	virtual bool SupportsRowGroupRange() const {
+		return false;
+	}
 	//! Adds a virtual column to be projected at the end
 	virtual void AddVirtualColumn(column_t virtual_column_id) {
 		throw InternalException("Reader %s does not support AddVirtualColumn", GetReaderType());

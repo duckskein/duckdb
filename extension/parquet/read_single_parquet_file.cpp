@@ -253,7 +253,18 @@ static unique_ptr<GlobalTableFunctionState> ReadSingleParquetFileInitGlobal(Clie
 		// by the caller, which outlives this scan
 		reader.deletion_filter = make_uniq<BorrowedDeleteFilter>(*file_input.deletion_filter);
 	}
-	result->max_threads = MaxValue<idx_t>(reader.NumRowGroups(), 1);
+	idx_t row_group_count = reader.NumRowGroups();
+	if (file_input.row_groups) {
+		auto &range = *file_input.row_groups;
+		if (range.start > range.end || range.end > row_group_count) {
+			throw InvalidInputException("Row groups %llu to %llu of file \"%s\" do not exist, it has %llu", range.start,
+			                            range.end, reader.GetFileName(), row_group_count);
+		}
+		result->state.row_group_index = range.start;
+		result->state.row_group_end = range.end;
+		row_group_count = range.end - range.start;
+	}
+	result->max_threads = MaxValue<idx_t>(row_group_count, 1);
 	return std::move(result);
 }
 
@@ -616,6 +627,7 @@ TableFunctionMultiFileSettings ParquetScanFunction::GetMultiFileSettings() {
 	// the order the filters are best applied in is learned while reading, and carries over to the next file
 	settings.reuses_local_state = true;
 	settings.reports_bytes_scanned = true;
+	settings.supports_row_group_range = true;
 	settings.serialize_bind_data = SerializeReadSingleParquetFileData;
 	settings.deserialize_bind_data = DeserializeReadSingleParquetFileData;
 	return settings;

@@ -89,6 +89,9 @@ struct TableFunctionFileInitInput {
 	//! TableFunctionInitInput::op is the operator all those files are read for
 	optional_idx file_index;
 	idx_t file_count = 1;
+	//! (Optional) The only row groups to read of the file. Only set for functions that declare
+	//! "supports_row_group_range"
+	optional<RowGroupRange> row_groups;
 
 	//! The multi-file input of an initialization - an empty one when the function is not read as part of a
 	//! multi-file scan
@@ -214,6 +217,8 @@ struct TableFunctionMultiFileSettings {
 	//! TableFunctionFileInitInput::cast_map. The function then reports the schema of its own file, and still
 	//! produces the types of the scan
 	bool supports_cast_map = false;
+	//! Whether the function can read some row groups of a file - see TableFunctionFileInitInput::row_groups
+	bool supports_row_group_range = false;
 	//! Whether the function counts the bytes it scans, reported as operator.bytes_scanned of the scan
 	bool reports_bytes_scanned = false;
 };
@@ -257,6 +262,7 @@ public:
 public:
 	string GetReaderType() const override;
 	bool UseCastMap() const override;
+	bool SupportsRowGroupRange() const override;
 	shared_ptr<BaseUnionData> GetUnionData(idx_t file_idx) override;
 	unique_ptr<BaseStatistics> GetStatistics(ClientContext &context, const Identifier &name) override;
 	unique_ptr<BaseStatistics> GetVirtualColumnStatistics(ClientContext &context, column_t virtual_column_id) override;

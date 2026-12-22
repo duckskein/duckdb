@@ -75,6 +75,10 @@ bool TableFunctionFileReader::UseCastMap() const {
 	return settings.supports_cast_map;
 }
 
+bool TableFunctionFileReader::SupportsRowGroupRange() const {
+	return settings.supports_row_group_range;
+}
+
 void TableFunctionFileReader::BindFunction(ClientContext &context, const TableFunctionFileReaderOptions &options,
                                            const MultiFileOptions &file_options, bool schema_only,
                                            optional_ptr<const FunctionData> file_bind_data) {
@@ -266,6 +270,7 @@ TableFunctionInitInput TableFunctionFileReader::GetInitInput(TableFunctionFileIn
 	if (!cast_map.empty()) {
 		file_input.cast_map = cast_map;
 	}
+	file_input.row_groups = file.row_groups;
 	input.multi_file_input = file_input;
 	return input;
 }
@@ -864,11 +869,19 @@ bool TableFunctionMultiFileWrapper::CanSerializeBindData(optional_ptr<const Func
 }
 
 void TableFunctionMultiFileWrapper::SerializeBindData(Serializer &serializer, const MultiFileBindData &bind_data) {
-	vector<Value> files;
-	for (auto &file : bind_data.file_list->GetAllFiles()) {
-		files.push_back(file.ToValue());
-	}
-	serializer.WriteProperty(100, "files", files);
+	auto files = bind_data.file_list->GetAllFiles();
+	serializer.WriteList(100, "files", files.size(), [&](Serializer::List &list, idx_t i) {
+		auto &file = files[i];
+		list.WriteObject([&](Serializer &object) {
+			object.WriteProperty(100, "file", file.ToValue());
+			object.WriteProperty(101, "file_index", file.file_index);
+			object.WriteProperty(102, "has_row_groups", file.row_groups.has_value());
+			if (file.row_groups) {
+				object.WriteProperty(103, "start", file.row_groups->start);
+				object.WriteProperty(104, "end", file.row_groups->end);
+			}
+		});
+	});
 	serializer.WriteProperty(101, "file_options", bind_data.file_options);
 	serializer.WriteProperty(102, "reader_bind", bind_data.reader_bind);
 	serializer.WriteProperty(103, "schema", bind_data.reader_bind.schema);
@@ -908,9 +921,19 @@ unique_ptr<FunctionData> TableFunctionMultiFileWrapper::DeserializeBindData(Dese
 	}
 	auto result = make_uniq<MultiFileBindData>();
 	vector<OpenFileInfo> files;
-	for (auto &file : deserializer.ReadProperty<vector<Value>>(100, "files")) {
-		files.push_back(OpenFileInfo::FromValue(file, function.GetName()));
-	}
+	deserializer.ReadList(100, "files", [&](Deserializer::List &list, idx_t) {
+		list.ReadObject([&](Deserializer &object) {
+			auto file = OpenFileInfo::FromValue(object.ReadProperty<Value>(100, "file"), function.GetName());
+			file.file_index = object.ReadProperty<optional_idx>(101, "file_index");
+			if (object.ReadProperty<bool>(102, "has_row_groups")) {
+				RowGroupRange row_groups;
+				row_groups.start = object.ReadProperty<idx_t>(103, "start");
+				row_groups.end = object.ReadProperty<idx_t>(104, "end");
+				file.row_groups = row_groups;
+			}
+			files.push_back(std::move(file));
+		});
+	});
 	result->file_list = make_shared_ptr<SimpleMultiFileList>(std::move(files));
 	result->multi_file_reader = MultiFileReader::CreateDefault(function.GetName().GetIdentifierName());
 	result->interface = make_uniq<TableFunctionMultiFileWrapper>(info->function, info->settings);
@@ -944,6 +967,10 @@ vector<PartitionStatistics> TableFunctionMultiFileWrapper::GetPartitionStats(Cli
 	vector<PartitionStatistics> result;
 	auto &bind_data = input.bind_data->Cast<MultiFileBindData>();
 	if (bind_data.file_list->GetExpandResult() != FileExpandResult::SINGLE_FILE || !bind_data.initial_reader) {
+		return result;
+	}
+	const auto first_file = bind_data.file_list->GetFirstFile();
+	if (first_file.row_groups || bind_data.initial_reader->file.path != first_file.path) {
 		return result;
 	}
 	auto &reader = bind_data.initial_reader->Cast<TableFunctionFileReader>();

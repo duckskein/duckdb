@@ -147,6 +147,9 @@ static vector<ParquetMetadataCacheEntry> LoadMetadataCaches(ClientContext &conte
 	}
 	// caching is enabled - check if we have ALL of the metadata cached
 	for (auto &file : file_list.Files()) {
+		if (file.row_groups) {
+			return vector<ParquetMetadataCacheEntry>();
+		}
 		auto metadata_entry = ParquetReader::GetMetadataCacheEntry(context, file);
 		if (!metadata_entry) {
 			// no cache entry found for this file
@@ -568,8 +571,9 @@ bool ParquetReader::TryInitializeScan(ClientContext &context, GlobalTableFunctio
                                       LocalTableFunctionState &lstate_p) {
 	auto &gstate = gstate_p.Cast<ParquetReadGlobalState>();
 	auto &lstate = lstate_p.Cast<ParquetReadLocalState>();
-	if (gstate.row_group_index >= NumRowGroups()) {
-		// scanned all row groups in this file
+	const auto row_group_end = gstate.row_group_end.IsValid() ? gstate.row_group_end.GetIndex() : NumRowGroups();
+	if (gstate.row_group_index >= row_group_end) {
+		// scanned all row groups in this file, or all that were asked for
 		return false;
 	}
 	// The current reader has rowgroups left to be scanned

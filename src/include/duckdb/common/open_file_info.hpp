@@ -10,6 +10,8 @@
 
 #include "duckdb/common/common.hpp"
 #include "duckdb/common/identifier.hpp"
+#include "duckdb/common/optional.hpp"
+#include "duckdb/common/optional_idx.hpp"
 #include "duckdb/common/shared_ptr.hpp"
 #include "duckdb/common/types/value.hpp"
 
@@ -43,6 +45,19 @@ DUCKDB_API bool ExtendedOpenFileInfo::TryGetOption(const string &name, idx_t &re
 template <>
 DUCKDB_API bool ExtendedOpenFileInfo::TryGetOption(const string &name, timestamp_t &result) const;
 
+//! The row groups [start, end) of a file
+struct RowGroupRange {
+	idx_t start = 0;
+	idx_t end = 0;
+
+	bool operator==(const RowGroupRange &other) const {
+		return start == other.start && end == other.end;
+	}
+	bool operator!=(const RowGroupRange &other) const {
+		return !(*this == other);
+	}
+};
+
 struct OpenFileInfo {
 	OpenFileInfo() = default;
 	OpenFileInfo(string path_p) // NOLINT: allow implicit conversion from string
@@ -51,6 +66,11 @@ struct OpenFileInfo {
 
 	string path;
 	shared_ptr<ExtendedOpenFileInfo> extended_info;
+	//! The index of the file in its scan, if that is not its index in the list that holds it: a scan can be split into
+	//! scans of a part of the files. Like the row groups below, only the creator of a file list can set it, not a user
+	optional_idx file_index;
+	//! (Optional) The only row groups to read
+	optional<RowGroupRange> row_groups;
 
 	//! The field of a file struct that holds the path of the file
 	static constexpr const char *PATH_FIELD = "filename";

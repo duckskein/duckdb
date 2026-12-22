@@ -47,6 +47,7 @@ set(TEST_API_OBJECTS
     test_results.cpp
     test_reset.cpp
     test_get_table_names.cpp
+    test_partial_file_scan.cpp
     test_physical_plan_codec.cpp
     test_prepared_api.cpp
     test_table_info.cpp

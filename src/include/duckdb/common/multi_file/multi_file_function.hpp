@@ -846,15 +846,24 @@ public:
 		if (file_list.IsEmpty()) {
 			result->readers.clear();
 		} else if (!bind_data.union_readers.empty()) {
-			for (auto &reader : bind_data.union_readers) {
-				result->readers.push_back(make_uniq<MultiFileReaderData>(reader));
+			const auto files = file_list.GetAllFiles();
+			bool matches = bind_data.union_readers.size() == files.size();
+			for (idx_t i = 0; matches && i < files.size(); i++) {
+				const auto &ufile = bind_data.union_readers[i]->file;
+				matches = ufile.path == files[i].path && ufile.row_groups == files[i].row_groups &&
+				          ufile.file_index == files[i].file_index;
 			}
-			if (result->readers.size() != file_list.GetTotalFileCount()) {
-				result->readers.clear();
+			if (matches) {
+				for (auto &reader : bind_data.union_readers) {
+					result->readers.push_back(make_uniq<MultiFileReaderData>(reader));
+				}
 			}
 		} else if (bind_data.initial_reader) {
-			// we can only use the initial reader if it was constructed from the first file
-			if (bind_data.initial_reader->GetFileName() == file_list.GetFirstFile().path) {
+			// we can only use the initial reader if it was constructed from the first file with the same slice/index
+			const auto first_file = file_list.GetFirstFile();
+			const auto &initial_file = bind_data.initial_reader->file;
+			if (initial_file.path == first_file.path && initial_file.row_groups == first_file.row_groups &&
+			    initial_file.file_index == first_file.file_index) {
 				result->readers.push_back(make_uniq<MultiFileReaderData>(std::move(bind_data.initial_reader)));
 			}
 		}
@@ -1184,7 +1193,11 @@ public:
 		auto &file_row_number_idx = bind_data.reader_bind.file_row_number_idx;
 		if (file_row_number_idx.IsValid() && file_row_number_idx.GetIndex() == primary_index) {
 			// the column is read from the row number virtual column of the reader
-			if (!opened_a_file || bind_data.file_list->GetExpandResult() == FileExpandResult::MULTIPLE_FILES) {
+			if (!opened_a_file || bind_data.file_list->GetExpandResult() != FileExpandResult::SINGLE_FILE) {
+				return nullptr;
+			}
+			const auto first_file = bind_data.file_list->GetFirstFile();
+			if (first_file.row_groups || bind_data.initial_reader->file.path != first_file.path) {
 				return nullptr;
 			}
 			return bind_data.initial_reader->GetVirtualColumnStatistics(
@@ -1223,12 +1236,23 @@ public:
 		if (!opened_a_file && bind_data.union_readers.empty()) {
 			return nullptr;
 		}
+		if (bind_data.file_list->IsEmpty()) {
+			return nullptr;
+		}
 		// NOTE: we do not want to parse the file metadata for the sole purpose of getting column statistics
 		const bool multiple_files = bind_data.file_list->GetExpandResult() == FileExpandResult::MULTIPLE_FILES;
 		// multiple files: only if every file was opened at bind (union_by_name, maximum_sample_files or
-		// maximum_files_for_stats)
-		if (multiple_files && bind_data.union_readers.size() != bind_data.file_list->GetTotalFileCount()) {
-			return nullptr;
+		// maximum_files_for_stats) and matches the current file list
+		if (multiple_files) {
+			const auto files = bind_data.file_list->GetAllFiles();
+			if (bind_data.union_readers.size() != files.size()) {
+				return nullptr;
+			}
+			for (idx_t i = 0; i < files.size(); i++) {
+				if (bind_data.union_readers[i]->file.path != files[i].path) {
+					return nullptr;
+				}
+			}
 		}
 		auto get_statistics = [&](BaseUnionData &reader) {
 			unique_ptr<BaseStatistics> stats;
@@ -1268,8 +1292,17 @@ public:
 				}
 			}
 		} else {
-			result = bind_data.initial_reader ? bind_data.initial_reader->GetStatistics(context, col_name)
-			                                  : bind_data.union_readers[0]->GetStatistics(context, col_name);
+			const auto first_file = bind_data.file_list->GetFirstFile();
+			if (bind_data.initial_reader) {
+				if (bind_data.initial_reader->file.path != first_file.path) {
+					return nullptr;
+				}
+				result = bind_data.initial_reader->GetStatistics(context, col_name);
+			} else if (bind_data.union_readers[0]->file.path == first_file.path) {
+				result = bind_data.union_readers[0]->GetStatistics(context, col_name);
+			} else {
+				return nullptr;
+			}
 			if (result && (result->GetType() != bind_data.types[primary_index] ||
 			               (!bind_data.file_options.bound_schema.empty() &&
 			                !bind_data.MatchesPhysicalColumn(primary_index, col_name, result->GetType())))) {
@@ -1361,8 +1394,13 @@ public:
 		    data.file_options.union_by_name || data.union_readers.size() > 1 || !data.initial_reader;
 		if (!data.union_readers.empty() && opened_for_statistics &&
 		    data.union_readers.size() == data.file_list->GetTotalFileCount()) {
+			const auto files = data.file_list->GetAllFiles();
+			bool readers_match = data.union_readers.size() == files.size();
+			for (idx_t i = 0; readers_match && i < files.size(); i++) {
+				readers_match = data.union_readers[i]->file.path == files[i].path && !files[i].row_groups;
+			}
 			// check if we can get a cardinality estimate from the (already opened) union readers
-			bool has_exact_cardinality = true;
+			bool has_exact_cardinality = readers_match;
 			idx_t cardinality = 0;
 			for (auto &union_data : data.union_readers) {
 				auto file_cardinality = union_data->TryGetCardinalityEstimate();
