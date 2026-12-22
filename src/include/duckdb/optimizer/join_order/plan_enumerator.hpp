@@ -30,15 +30,16 @@ class PlanEnumerator {
 public:
 	explicit PlanEnumerator(QueryGraphManager &query_graph_manager, CostModel &cost_model,
 	                        const QueryGraphEdges &query_graph);
+	virtual ~PlanEnumerator() = default;
 
 public:
 	//! Perform the join order solving
-	bool SolveJoinOrder();
-	void InitLeafPlans();
+	virtual bool SolveJoinOrder();
+	virtual void InitLeafPlans();
 
 	const reference_map_t<JoinRelationSet, unique_ptr<DPJoinNode>> &GetPlans() const;
 
-private:
+protected:
 	unique_ptr<DPJoinNode> CreateJoinTree(JoinRelationSet &set,
 	                                      const vector<reference<NeighborInfo>> &possible_connections, DPJoinNode &left,
 	                                      DPJoinNode &right);
@@ -46,8 +47,18 @@ private:
 	//! Emit a pair as a potential join candidate. Returns the best plan found for the (left, right) connection (either
 	//! the newly created plan, or an existing plan). Returns nullptr if the partition violates a non-inner join's
 	//! semantic input sides.
-	optional_ptr<DPJoinNode> EmitPair(JoinRelationSet &left, JoinRelationSet &right,
-	                                  const vector<reference<NeighborInfo>> &info);
+	virtual optional_ptr<DPJoinNode> EmitPair(JoinRelationSet &left, JoinRelationSet &right,
+	                                          const vector<reference<NeighborInfo>> &info);
+
+protected:
+	//! Grant access to the set manager and the relation manager
+	QueryGraphManager &query_graph_manager;
+	//! Cost model to evaluate cost of joins
+	CostModel &cost_model;
+	//! A map to store the optimal join plan found for a specific JoinRelationSet*
+	reference_map_t<JoinRelationSet, unique_ptr<DPJoinNode>> plans;
+
+private:
 	//! Tries to emit a potential join candidate pair. Returns false if too many pairs have already been emitted,
 	//! cancelling the dynamic programming step.
 	bool TryEmitPair(JoinRelationSet &left, JoinRelationSet &right, const vector<reference<NeighborInfo>> &info);
@@ -74,12 +85,6 @@ private:
 	QueryGraphEdges const &query_graph;
 	//! The total amount of join pairs that have been considered
 	idx_t pairs = 0;
-	//! Grant access to the set manager and the relation manager
-	QueryGraphManager &query_graph_manager;
-	//! Cost model to evaluate cost of joins
-	CostModel &cost_model;
-	//! A map to store the optimal join plan found for a specific JoinRelationSet*
-	reference_map_t<JoinRelationSet, unique_ptr<DPJoinNode>> plans;
 	reference_map_t<JoinRelationSet, reference_map_t<JoinRelationSet, vector<reference<NeighborInfo>>>>
 	    connection_cache;
 	unordered_map<idx_t, vector<reference<JoinRelationSet>>> neighbor_set_cache;

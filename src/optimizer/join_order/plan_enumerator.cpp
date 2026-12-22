@@ -11,7 +11,7 @@ namespace duckdb {
 
 PlanEnumerator::PlanEnumerator(QueryGraphManager &query_graph_manager, CostModel &cost_model,
                                const QueryGraphEdges &query_graph)
-    : query_graph(query_graph), query_graph_manager(query_graph_manager), cost_model(cost_model) {
+    : query_graph_manager(query_graph_manager), cost_model(cost_model), query_graph(query_graph) {
 }
 
 static vector<unordered_set<RelationIndex>> AddSuperSets(const vector<unordered_set<RelationIndex>> &current,

@@ -16,9 +16,12 @@
 
 namespace duckdb {
 
+class JoinOrderSearch;
+
 class JoinOrderOptimizer {
 public:
-	explicit JoinOrderOptimizer(ClientContext &context);
+	//! Without a search, DuckDB's own PlanEnumerator is used
+	explicit JoinOrderOptimizer(ClientContext &context, optional_ptr<JoinOrderSearch> search = nullptr);
 
 public:
 	//! Deepest nesting of child optimizers (one per non-reorderable operator, projection, aggregate, ...) that is still
@@ -39,6 +42,7 @@ public:
 
 private:
 	ClientContext &context;
+	optional_ptr<JoinOrderSearch> search;
 
 	//! manages the query graph, relations, and edges between relations
 	QueryGraphManager query_graph_manager;

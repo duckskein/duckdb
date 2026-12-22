@@ -5,6 +5,7 @@
 #include "duckdb/common/pair.hpp"
 #include "duckdb/optimizer/join_order/cardinality_estimator.hpp"
 #include "duckdb/optimizer/join_order/cost_model.hpp"
+#include "duckdb/optimizer/join_order/join_order_search.hpp"
 #include "duckdb/optimizer/join_order/plan_enumerator.hpp"
 #include "duckdb/planner/expression/list.hpp"
 #include "duckdb/planner/operator/list.hpp"
@@ -101,12 +102,12 @@ static optional<RelationStats> CombineReorderableStats(const vector<ColumnBindin
 	return result;
 }
 
-JoinOrderOptimizer::JoinOrderOptimizer(ClientContext &context)
-    : context(context), query_graph_manager(context), depth(1) {
+JoinOrderOptimizer::JoinOrderOptimizer(ClientContext &context, optional_ptr<JoinOrderSearch> search)
+    : context(context), search(search), query_graph_manager(context), depth(1) {
 }
 
 JoinOrderOptimizer JoinOrderOptimizer::CreateChildOptimizer() {
-	JoinOrderOptimizer child_optimizer(context);
+	JoinOrderOptimizer child_optimizer(context, search);
 	child_optimizer.materialized_cte_stats = materialized_cte_stats;
 	child_optimizer.delim_scan_stats = delim_scan_stats;
 	child_optimizer.depth = depth + 1;
@@ -140,14 +141,15 @@ unique_ptr<LogicalOperator> JoinOrderOptimizer::Optimize(unique_ptr<LogicalOpera
 		auto cost_model = CostModel(cardinality_estimator);
 
 		// Initialize a plan enumerator.
-		auto plan_enumerator =
-		    PlanEnumerator(query_graph_manager, cost_model, query_graph_manager.GetQueryGraphEdges());
+		auto &query_graph = query_graph_manager.GetQueryGraphEdges();
+		auto plan_enumerator = search ? search->CreateEnumerator(query_graph_manager, cost_model, query_graph)
+		                              : make_uniq<PlanEnumerator>(query_graph_manager, cost_model, query_graph);
 
 		// Initialize the leaf/single node plans
-		plan_enumerator.InitLeafPlans();
-		if (plan_enumerator.SolveJoinOrder()) {
+		plan_enumerator->InitLeafPlans();
+		if (plan_enumerator->SolveJoinOrder()) {
 			// now reconstruct a logical plan from the query graph plan
-			query_graph_manager.plans = plan_enumerator.GetPlans();
+			query_graph_manager.plans = plan_enumerator->GetPlans();
 			new_logical_plan = query_graph_manager.Reconstruct(std::move(plan), relation_stats);
 		} else {
 			// Approximate enumeration can conservatively reject every remaining partition. The original tree is still

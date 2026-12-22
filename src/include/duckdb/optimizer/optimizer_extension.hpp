@@ -13,6 +13,7 @@
 #include "duckdb/main/extension_callback_manager.hpp"
 
 namespace duckdb {
+class JoinOrderSearch;
 struct DBConfig;
 class Optimizer;
 class ClientContext;
@@ -31,6 +32,8 @@ struct OptimizerExtensionInput {
 
 typedef void (*optimize_function_t)(OptimizerExtensionInput &input, unique_ptr<LogicalOperator> &plan);
 typedef void (*pre_optimize_function_t)(OptimizerExtensionInput &input, unique_ptr<LogicalOperator> &plan);
+typedef unique_ptr<JoinOrderSearch> (*join_order_search_t)(OptimizerExtensionInput &input,
+                                                           const LogicalOperator &plan);
 
 class OptimizerExtension {
 public:
@@ -42,6 +45,9 @@ public:
 	//! Takes a logical query plan as an input, which it can modify in place
 	//! This runs, before the DuckDB optimizers have run
 	pre_optimize_function_t pre_optimize_function = nullptr;
+	//! Called before the joins of a plan are ordered. Returns what searches for the join orders, or nullptr to leave that
+	//! to DuckDB.
+	join_order_search_t join_order_search = nullptr;
 
 	//! Additional optimizer info passed to the optimize functions
 	shared_ptr<OptimizerExtensionInfo> optimizer_info;

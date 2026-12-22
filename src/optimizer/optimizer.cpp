@@ -24,6 +24,7 @@
 #include "duckdb/optimizer/join_elimination.hpp"
 #include "duckdb/optimizer/join_filter_pushdown_optimizer.hpp"
 #include "duckdb/optimizer/join_order/join_order_optimizer.hpp"
+#include "duckdb/optimizer/join_order/join_order_search.hpp"
 #include "duckdb/optimizer/limit_pushdown.hpp"
 #include "duckdb/optimizer/regex_range_filter.hpp"
 #include "duckdb/optimizer/remove_duplicate_groups.hpp"
@@ -362,7 +363,14 @@ void Optimizer::RunBuiltInOptimizers() {
 	// then we perform the join ordering optimization
 	// this also rewrites cross products + filters into joins and performs filter pushdowns
 	RunOptimizer(OptimizerType::JOIN_ORDER, [&]() {
-		JoinOrderOptimizer optimizer(context);
+		unique_ptr<JoinOrderSearch> search;
+		for (auto &extension : OptimizerExtension::Iterate(context)) {
+			if (extension.join_order_search && !search) {
+				OptimizerExtensionInput input {context, *this, extension.optimizer_info.get()};
+				search = extension.join_order_search(input, *plan);
+			}
+		}
+		JoinOrderOptimizer optimizer(context, search.get());
 		plan = optimizer.Optimize(std::move(plan));
 	});
 

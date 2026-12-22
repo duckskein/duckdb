@@ -13,6 +13,7 @@ add_library_unity(
   join_filter_optimizer_hooks.cpp
   join_order_conflict_detector.cpp
   join_order_enumeration.cpp
+  join_order_search.cpp
   logical_plan_verification.cpp
   relation_statistics.cpp
   remove_unused_columns.cpp
