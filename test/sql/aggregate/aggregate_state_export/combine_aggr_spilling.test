@@ -1,0 +1,46 @@
+# name: test/sql/aggregate/aggregate_state_export/combine_aggr_spilling.test
+# description: The states that combine_aggr accumulates spill like those of the aggregate that exported them
+# group: [aggregate_state_export]
+
+require skip_reload
+
+statement ok
+SET threads=2;
+
+statement ok
+SET temp_directory='{TEST_DIR}/combine_aggr_spilling';
+
+statement ok
+CREATE TABLE states AS
+SELECT i % 100000 AS k,
+       max(repeat(md5((i % 100000)::VARCHAR), 25)) EXPORT_STATE AS largest,
+       arg_max(repeat(md5((i % 100000)::VARCHAR), 25), i) EXPORT_STATE AS latest,
+       count(*) EXPORT_STATE AS counted
+FROM range(200000) t(i)
+GROUP BY k, i % 2;
+
+# 100000 groups with strings of 800 bytes are 80 MB of states
+statement ok
+SET memory_limit='60MB';
+
+query II
+SELECT count(*), count(*) FILTER (w = repeat(md5(k::VARCHAR), 25) AND c = 2)
+FROM (SELECT k, finalize(combine_aggr(largest)) AS w, finalize(combine_aggr(counted)) AS c FROM states GROUP BY k);
+----
+100000	100000
+
+query II
+SELECT count(*), count(*) FILTER (w = repeat(md5(k::VARCHAR), 25))
+FROM (SELECT k, finalize(combine_aggr(latest)) AS w FROM states GROUP BY k);
+----
+100000	100000
+
+# states that own memory outside of the arena stay in memory
+statement ok
+CREATE TABLE sketches AS
+SELECT i % 100 AS k, approx_top_k(i % 7, 3) EXPORT_STATE AS state FROM range(1000) t(i) GROUP BY k, i % 2;
+
+query I
+SELECT count(*) FROM (SELECT k, finalize(combine_aggr(state)) AS top FROM sketches GROUP BY k) WHERE len(top) = 3;
+----
+100
